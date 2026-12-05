@@ -1,0 +1,3039 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>九九クエスト ～かけ算の塔と消えた姫～</title>
+  <style>
+    :root {
+      --fc-black: #070913;
+      --fc-panel: rgba(8, 12, 26, 0.96);
+      --fc-white: #f8fafc;
+      --fc-gold: #facc15;
+      --fc-cyan: #38bdf8;
+      --fc-green: #4ade80;
+      --fc-red: #fb7185;
+      --fc-heart: #ef4444;
+      --fc-purple: #c084fc;
+      --fc-pink: #f472b6;
+      --font-pixel: "MS Gothic", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", ui-monospace, monospace;
+      --font-en: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      background: #05070e;
+      color: var(--fc-white);
+      font-family: var(--font-pixel);
+      image-rendering: pixelated;
+    }
+
+    /* =========================================================
+       HD-2D 背景レイヤー（被写界深度ボケ・光芒・立体パース床）
+    ========================================================= */
+    .hd2d-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 22%, #1e1b4b 0%, #0f172a 52%, #04060c 100%);
+    }
+    .hd2d-godrays {
+      position: absolute;
+      top: -20%;
+      left: 10%;
+      width: 80%;
+      height: 85%;
+      background: conic-gradient(from 165deg at 50% 0%, transparent 0deg, rgba(250, 204, 21, 0.09) 18deg, transparent 36deg, rgba(56, 189, 248, 0.08) 54deg, transparent 75deg);
+      filter: blur(8px);
+      animation: raySway 9s ease-in-out infinite alternate;
+    }
+    @keyframes raySway {
+      0% { transform: skewX(-4deg) scale(1); opacity: 0.75; }
+      100% { transform: skewX(4deg) scale(1.05); opacity: 1; }
+    }
+    .hd2d-floor {
+      position: absolute;
+      bottom: -8%;
+      left: -15%;
+      width: 130%;
+      height: 44%;
+      background-image:
+        linear-gradient(to bottom, rgba(5, 7, 14, 0.95) 0%, rgba(15, 23, 42, 0.25) 45%, rgba(5, 7, 14, 0.9) 100%),
+        linear-gradient(90deg, rgba(99, 102, 241, 0.22) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(99, 102, 241, 0.22) 1px, transparent 1px);
+      background-size: 100% 100%, 36px 36px, 36px 36px;
+      transform: perspective(360px) rotateX(62deg);
+      transform-origin: bottom center;
+    }
+    .hd2d-bokeh {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(4px 4px at 14% 24%, rgba(250, 204, 21, 0.55), transparent),
+        radial-gradient(6px 6px at 82% 18%, rgba(56, 189, 248, 0.45), transparent),
+        radial-gradient(3px 3px at 28% 66%, rgba(255, 255, 255, 0.5), transparent),
+        radial-gradient(5px 5px at 74% 58%, rgba(192, 132, 252, 0.45), transparent),
+        radial-gradient(4px 4px at 52% 14%, rgba(250, 204, 21, 0.4), transparent);
+      filter: blur(1px);
+    }
+
+    /* =========================================================
+       ファミコン風2重白枠ウィンドウ ＆ 1画面シェル
+    ========================================================= */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1080px;
+      height: 100dvh;
+      max-height: 100dvh;
+      margin: 0 auto;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    /* ロイロノートWebカード / 制限環境検知ガイドバナー */
+    .loilo-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(90deg, #991b1b, #b45309);
+      border: 2px solid var(--fc-gold);
+      border-radius: 5px;
+      padding: 4px 10px;
+      color: #fef08a;
+      font-size: clamp(0.72rem, 1.8vw, 0.84rem);
+      font-weight: 700;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+    .loilo-banner.active { display: flex; }
+
+    .fc-box {
+      background: var(--fc-panel);
+      border: 3px solid var(--fc-white);
+      border-radius: 6px;
+      box-shadow:
+        inset 0 0 0 2px #0f172a,
+        inset 0 0 0 4px rgba(248, 250, 252, 0.35),
+        0 6px 18px rgba(0, 0, 0, 0.65);
+    }
+
+    .fc-btn {
+      background: #0f172a;
+      color: var(--fc-white);
+      border: 2px solid var(--fc-white);
+      border-radius: 4px;
+      font-family: var(--font-pixel);
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 10px;
+      line-height: 1.2;
+      box-shadow: 0 3px 0 #020617;
+      transition: transform 0.08s ease, background 0.1s ease;
+    }
+    .fc-btn:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: var(--fc-gold);
+      color: var(--fc-gold);
+      transform: translateY(-1px);
+    }
+    .fc-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .fc-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .fc-btn.gold {
+      background: #422006;
+      border-color: var(--fc-gold);
+      color: #fef08a;
+    }
+    .fc-btn.cyan {
+      background: #082f49;
+      border-color: var(--fc-cyan);
+      color: #e0f2fe;
+    }
+    .fc-btn.green {
+      background: #052e16;
+      border-color: var(--fc-green);
+      color: #dcfce7;
+    }
+    .fc-btn.red {
+      background: #4c0519;
+      border-color: var(--fc-red);
+      color: #ffe4e6;
+    }
+    .fc-btn.pink {
+      background: #500724;
+      border-color: var(--fc-pink);
+      color: #fce7f3;
+    }
+
+    /* =========================================================
+       赤いハート（❤）グリッド表示用スタイル
+    ========================================================= */
+    .heart-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 2px;
+      line-height: 1;
+    }
+    .h-icon {
+      display: inline-block;
+      font-style: normal;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .h-icon.full {
+      color: #ef4444;
+      text-shadow: 0 0 4px rgba(239, 68, 68, 0.7), 1px 1px 0 #450a0a;
+    }
+    .h-icon.empty {
+      color: #334155;
+      opacity: 0.55;
+      text-shadow: none;
+    }
+    .h-icon.lost-now {
+      animation: heartBreak 0.55s ease-out forwards;
+    }
+    @keyframes heartBreak {
+      0% {
+        color: #ffffff;
+        opacity: 1;
+        transform: scale(1.6) rotate(0deg);
+        text-shadow: 0 0 8px #ef4444;
+      }
+      45% {
+        color: #f87171;
+        opacity: 0.9;
+        transform: scale(0.75) rotate(-18deg);
+      }
+      100% {
+        color: #334155;
+        opacity: 0.55;
+        transform: scale(1) rotate(0deg);
+        text-shadow: none;
+      }
+    }
+
+    /* =========================================================
+       トップステータスバー（マップ・バトル共通）
+    ========================================================= */
+    .top-hud {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px;
+      height: 52px;
+      flex-shrink: 0;
+      gap: 6px;
+    }
+    .top-hud.active { display: flex; }
+
+    .hud-hero {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .hud-sprite {
+      width: 34px;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1e1b4b;
+      border: 2px solid var(--fc-cyan);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .hud-stats-line {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      font-size: clamp(0.7rem, 1.65vw, 0.82rem);
+    }
+    .hero-name-btn {
+      background: rgba(66, 32, 6, 0.85);
+      border: 1.5px solid var(--fc-gold);
+      border-radius: 4px;
+      color: #fde047;
+      font-family: var(--font-pixel);
+      font-weight: 700;
+      font-size: clamp(0.74rem, 1.75vw, 0.86rem);
+      padding: 2px 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .hero-name-btn:hover {
+      background: #713f12;
+      color: #ffffff;
+    }
+    .stat-pill {
+      padding: 1px 5px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.85);
+    }
+    .exp-bar-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.7rem;
+      color: #bae6fd;
+    }
+    .exp-track {
+      width: 44px;
+      height: 7px;
+      background: #020617;
+      border: 1px solid var(--fc-white);
+    }
+    .exp-fill {
+      height: 100%;
+      background: var(--fc-cyan);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .hud-btns {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .hud-btns .fc-btn {
+      padding: 5px 7px;
+      font-size: clamp(0.64rem, 1.5vw, 0.74rem);
+    }
+
+    /* =========================================================
+       スクリーン共通（100dvh内に完全収束）
+    ========================================================= */
+    .screen {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      flex-direction: column;
+    }
+    .screen.active { display: flex; }
+
+    /* =========================================================
+       1. タイトル画面
+    ========================================================= */
+    .title-center {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      overflow: hidden;
+    }
+    .title-window {
+      width: 100%;
+      max-width: 580px;
+      max-height: 100%;
+      padding: clamp(10px, 2vh, 18px) 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: clamp(6px, 1.3vh, 11px);
+      text-align: center;
+    }
+    .quest-tag {
+      font-size: 0.74rem;
+      color: var(--fc-cyan);
+      border: 1px solid var(--fc-cyan);
+      padding: 2px 10px;
+      background: rgba(8, 47, 73, 0.7);
+    }
+    .hard-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #991b1b, #b91c1c);
+      border: 1.5px solid #fde047;
+      color: #fef08a;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 4px;
+      margin-left: 4px;
+    }
+    .game-logo {
+      margin: 0;
+      font-size: clamp(1.65rem, 4.8vw, 2.4rem);
+      font-weight: 900;
+      color: var(--fc-gold);
+      text-shadow: 3px 3px 0 #78350f, -1px -1px 0 #fef08a;
+      letter-spacing: 3px;
+      line-height: 1.15;
+    }
+    .game-sublogo {
+      margin: 2px 0 0;
+      font-size: clamp(0.86rem, 2.3vw, 1.05rem);
+      color: #fbcfe8;
+      letter-spacing: 1px;
+      font-weight: 700;
+    }
+    .title-cast-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+    .hero-showcase {
+      width: clamp(64px, 11vh, 88px);
+      height: clamp(64px, 11vh, 88px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.8));
+      animation: pixelIdle 1.4s steps(2, end) infinite;
+    }
+    @keyframes pixelIdle {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .name-display-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid var(--fc-gold);
+      border-radius: 4px;
+      padding: 5px 12px;
+      font-size: 0.88rem;
+    }
+    .fc-input {
+      width: 100%;
+      padding: 7px 10px;
+      background: #020617;
+      color: var(--fc-white);
+      border: 2px solid var(--fc-white);
+      border-radius: 4px;
+      font-family: var(--font-pixel);
+      font-size: 1.05rem;
+      text-align: center;
+    }
+    .fc-input:focus {
+      outline: none;
+      border-color: var(--fc-gold);
+    }
+    .save-status-pill {
+      font-size: 0.74rem;
+      color: #86efac;
+      background: rgba(5, 46, 22, 0.8);
+      border: 1px solid var(--fc-green);
+      padding: 3px 10px;
+      border-radius: 4px;
+    }
+    .title-actions {
+      width: 100%;
+      max-width: 490px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .title-sub-actions {
+      display: grid;
+      grid-template-columns: 1.15fr 1.25fr 0.75fr;
+      gap: 6px;
+      width: 100%;
+    }
+    .title-sub-actions .fc-btn {
+      font-size: clamp(0.66rem, 1.6vw, 0.75rem);
+      padding: 7px 5px;
+    }
+
+    /* =========================================================
+       2. ステージマップ画面（全31ステージ・1画面収束）
+    ========================================================= */
+    .map-panel {
+      flex: 1;
+      min-height: 0;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow: hidden;
+    }
+    .map-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .map-tab-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .map-tab {
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      padding: 6px 4px;
+      font-family: var(--font-pixel);
+      font-size: clamp(0.72rem, 2vw, 0.86rem);
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .map-tab.active {
+      background: #1e3a8a;
+      color: var(--fc-gold);
+      border-color: var(--fc-gold);
+    }
+    .map-tab.unlocked-sp {
+      border-color: var(--fc-green);
+      color: #86efac;
+    }
+    .map-tab.unlocked-sp.active {
+      background: #064e3b;
+      color: var(--fc-gold);
+      border-color: var(--fc-gold);
+    }
+
+    .stage-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      grid-auto-rows: 1fr;
+      gap: 8px;
+      overflow: hidden;
+    }
+    .dan-window {
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid #94a3b8;
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 0;
+    }
+    .dan-window.complete {
+      border-color: var(--fc-gold);
+      background: rgba(66, 32, 6, 0.45);
+    }
+    .dan-title-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(0.88rem, 2vw, 1.02rem);
+      font-weight: 700;
+      color: var(--fc-gold);
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.3);
+      padding-bottom: 3px;
+    }
+    .trio-buttons {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .stg-btn {
+      background: #020617;
+      color: var(--fc-white);
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      font-family: var(--font-pixel);
+      font-size: clamp(0.7rem, 1.7vw, 0.8rem);
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 4px;
+      text-align: center;
+    }
+    .stg-btn:hover {
+      border-color: var(--fc-cyan);
+      background: #0f172a;
+    }
+    .stg-btn.cleared {
+      border-color: var(--fc-green);
+      background: rgba(5, 46, 22, 0.85);
+      color: #bbf7d0;
+    }
+    .stg-btn.boss {
+      border-color: var(--fc-gold);
+      color: #fef08a;
+    }
+    .stg-btn.boss.cleared {
+      border-color: var(--fc-green);
+      color: #86efac;
+    }
+    .stg-btn.locked {
+      background: rgba(15, 23, 42, 0.65);
+      border-color: #475569;
+      color: #94a3b8;
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+    .stg-btn.locked:hover {
+      border-color: #475569;
+      background: rgba(15, 23, 42, 0.65);
+    }
+
+    .special-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid var(--fc-purple);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .special-card.final {
+      border-color: var(--fc-gold);
+      background: linear-gradient(135deg, rgba(76, 5, 25, 0.92), rgba(49, 16, 66, 0.92));
+    }
+
+    /* =========================================================
+       3. バトル画面（左右2ペイン・赤いハート制）
+    ========================================================= */
+    .battle-panel {
+      flex: 1;
+      min-height: 0;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: 1fr 1.12fr;
+      gap: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+    @media (max-width: 720px) {
+      .battle-panel {
+        grid-template-columns: 1fr;
+        grid-template-rows: 0.92fr 1.08fr;
+      }
+    }
+    .battle-panel.shake {
+      animation: screenShake 0.28s steps(2, end);
+    }
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-6px, 3px); }
+      50% { transform: translate(6px, -3px); }
+      75% { transform: translate(-4px, -2px); }
+    }
+
+    .enemy-field {
+      background: radial-gradient(circle at 50% 55%, rgba(56, 189, 248, 0.16), rgba(2, 6, 23, 0.92));
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 0;
+      position: relative;
+      gap: 4px;
+    }
+    .field-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .stage-badge {
+      font-size: 0.72rem;
+      color: var(--fc-cyan);
+      border: 1px solid var(--fc-cyan);
+      padding: 1px 6px;
+      background: #020617;
+    }
+    .enemy-name-plate {
+      font-size: clamp(0.88rem, 2.1vw, 1.06rem);
+      font-weight: 700;
+      color: var(--fc-gold);
+      text-shadow: 2px 2px 0 #000;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    /* 敵の赤いハートボックス */
+    .enemy-heart-box {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(2, 6, 23, 0.85);
+      border: 1.5px solid rgba(248, 113, 113, 0.55);
+      border-radius: 4px;
+      padding: 4px 6px;
+      flex-shrink: 0;
+    }
+    .enemy-heart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      color: #fca5a5;
+      margin-bottom: 2px;
+    }
+    .enemy-heart-grid {
+      font-size: 0.96rem;
+      gap: 2px;
+    }
+    .enemy-heart-grid.med {
+      font-size: 0.82rem;
+      gap: 2px;
+    }
+    .enemy-heart-grid.compact {
+      font-size: 0.72rem;
+      gap: 1px;
+    }
+    .enemy-heart-grid.mega {
+      font-size: 0.62rem;
+      gap: 1px;
+      line-height: 1.05;
+    }
+
+    .sprite-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.85));
+      animation: pixelIdle 1.3s steps(2, end) infinite;
+    }
+    .sprite-stage svg {
+      max-height: 100%;
+      width: auto;
+      max-width: 110px;
+    }
+    .sprite-stage.damaged {
+      animation: spriteBlink 0.28s steps(2, end);
+    }
+    @keyframes spriteBlink {
+      0%, 50%, 100% { opacity: 1; transform: translateX(0); }
+      25% { opacity: 0.15; transform: translateX(-8px); }
+      75% { opacity: 0.15; transform: translateX(8px); }
+    }
+    .pop-dmg {
+      position: absolute;
+      top: 48%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(1.05rem, 2.6vw, 1.4rem);
+      font-weight: 900;
+      color: var(--fc-gold);
+      text-shadow: 2px 2px 0 #000, -1px -1px 0 #b45309;
+      pointer-events: none;
+      opacity: 0;
+      white-space: nowrap;
+      z-index: 6;
+    }
+    .pop-dmg.show {
+      animation: dmgRise 0.65s ease-out forwards;
+    }
+    @keyframes dmgRise {
+      0% { opacity: 1; transform: translate(-50%, -10%); }
+      100% { opacity: 0; transform: translate(-50%, -85%); }
+    }
+
+    /* 主人公ハートバー */
+    .hero-hp-bar {
+      width: 100%;
+      background: #020617;
+      border: 2px solid var(--fc-white);
+      padding: 4px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      flex-shrink: 0;
+    }
+    .hero-heart-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-width: 0;
+    }
+    .hero-heart-grid {
+      font-size: 0.88rem;
+      gap: 1px;
+      justify-content: flex-start;
+    }
+
+    .command-field {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 0;
+    }
+    .speed-box {
+      background: #020617;
+      border: 2px solid var(--fc-gold);
+      padding: 4px 8px;
+      flex-shrink: 0;
+    }
+    .speed-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: #fef08a;
+      margin-bottom: 2px;
+    }
+    .speed-bar {
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+    }
+    .speed-fill {
+      height: 100%;
+      background: var(--fc-green);
+      width: 100%;
+    }
+
+    .formula-box {
+      background: #020617;
+      border: 3px solid var(--fc-white);
+      padding: 6px 8px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .formula-row {
+      font-size: clamp(1.65rem, 5vw, 2.4rem);
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      line-height: 1.1;
+    }
+    .ans-slot {
+      min-width: 70px;
+      height: clamp(38px, 6vh, 48px);
+      border: 2px dashed var(--fc-gold);
+      background: #0f172a;
+      color: var(--fc-gold);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+    }
+    .msg-window {
+      margin-top: 4px;
+      font-size: clamp(0.74rem, 1.9vw, 0.86rem);
+      color: var(--fc-green);
+      min-height: 1.25em;
+    }
+    .msg-window.err {
+      color: var(--fc-red);
+    }
+
+    .keypad-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .k-btn {
+      background: #0f172a;
+      color: var(--fc-white);
+      border: 2px solid var(--fc-white);
+      border-radius: 4px;
+      font-family: var(--font-pixel);
+      font-size: clamp(1.2rem, 3.2vw, 1.55rem);
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #020617;
+    }
+    .k-btn:hover {
+      background: #1e293b;
+      border-color: var(--fc-gold);
+    }
+    .k-btn:active {
+      transform: translateY(2px);
+    }
+    .k-btn.del {
+      background: #4c0519;
+      border-color: var(--fc-red);
+      color: #fecdd3;
+      font-size: clamp(0.8rem, 2.1vw, 0.95rem);
+    }
+    .k-btn.ok {
+      background: #422006;
+      border-color: var(--fc-gold);
+      color: #fef08a;
+      font-size: clamp(0.85rem, 2.2vw, 1rem);
+    }
+
+    /* =========================================================
+       4. ラスボス撃破後「お姫様救出演出」＆「THE END」エンディング画面
+    ========================================================= */
+    .ending-center {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      overflow: hidden;
+    }
+    .ending-window {
+      width: 100%;
+      max-width: 600px;
+      max-height: 100%;
+      padding: clamp(12px, 2.4vh, 22px) 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: clamp(8px, 1.6vh, 14px);
+      text-align: center;
+      border-color: var(--fc-pink);
+      background: linear-gradient(180deg, rgba(49, 16, 66, 0.96) 0%, rgba(12, 18, 38, 0.98) 100%);
+    }
+    .rescue-stage {
+      width: 100%;
+      max-width: 440px;
+      height: clamp(110px, 20vh, 148px);
+      background: radial-gradient(circle at 50% 45%, rgba(244, 114, 182, 0.25), rgba(2, 6, 23, 0.92));
+      border: 2px solid var(--fc-gold);
+      border-radius: 6px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .rescue-actors {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      transition: gap 0.9s ease-out;
+    }
+    .rescue-actors.united {
+      gap: 10px;
+    }
+    .rescue-heart-pop {
+      position: absolute;
+      top: 10px;
+      font-size: 1.4rem;
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .rescue-heart-pop.show {
+      opacity: 1;
+      transform: scale(1.15);
+      animation: pixelIdle 1s steps(2, end) infinite;
+    }
+    .rescue-dialog-box {
+      width: 100%;
+      max-width: 480px;
+      background: #020617;
+      border: 2px solid var(--fc-white);
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: clamp(0.82rem, 2.1vw, 0.95rem);
+      line-height: 1.6;
+      color: #fce7f3;
+      min-height: 4.8em;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .the-end-text {
+      font-family: var(--font-en);
+      font-size: clamp(1.7rem, 5.2vw, 2.6rem);
+      font-weight: 900;
+      color: var(--fc-gold);
+      text-shadow: 4px 4px 0 #78350f;
+      letter-spacing: 5px;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .the-end-text.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================
+       5. レトロモーダル（結果・名前変更・HTMLプレビュー＆かきだし）
+    ========================================================= */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.88);
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    .modal-bg.active { display: flex; }
+
+    .modal-win {
+      width: 100%;
+      max-width: 780px;
+      max-height: 92dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-bar {
+      background: #1e1b4b;
+      border-bottom: 2px solid var(--fc-white);
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--fc-gold);
+      flex-shrink: 0;
+    }
+    .modal-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+    }
+    .modal-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .modal-tab-btn {
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 2px solid #64748b;
+      border-radius: 4px;
+      padding: 6px 4px;
+      font-family: var(--font-pixel);
+      font-size: clamp(0.68rem, 1.75vw, 0.8rem);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .modal-tab-btn.active {
+      background: #1e3a8a;
+      color: var(--fc-gold);
+      border-color: var(--fc-gold);
+    }
+    .spec-strip {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid var(--fc-cyan);
+      padding: 7px 10px;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      color: #e0f2fe;
+    }
+    .url-viewer {
+      width: 100%;
+      height: 62px;
+      background: #020617;
+      color: #fde047;
+      border: 2px solid var(--fc-gold);
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: var(--font-en);
+      font-size: 0.74rem;
+      line-height: 1.35;
+      user-select: text;
+      resize: none;
+      word-break: break-all;
+    }
+    .code-viewer-wrap {
+      width: 100%;
+      height: 230px;
+      background: #020617;
+      border: 2px solid var(--fc-white);
+      border-radius: 4px;
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      overflow: hidden;
+    }
+    .line-numbers {
+      background: #0f172a;
+      color: #64748b;
+      border-right: 1px solid #334155;
+      padding: 8px 4px;
+      font-family: var(--font-en);
+      font-size: 0.7rem;
+      line-height: 1.4;
+      text-align: right;
+      overflow: hidden;
+      white-space: pre;
+    }
+    .code-viewer {
+      width: 100%;
+      height: 100%;
+      background: #020617;
+      color: #4ade80;
+      border: none;
+      padding: 8px;
+      font-family: var(--font-en);
+      font-size: 0.7rem;
+      line-height: 1.4;
+      user-select: text;
+      resize: none;
+      white-space: pre;
+      overflow: auto;
+    }
+    .code-viewer:focus {
+      outline: none;
+    }
+    .live-preview-frame {
+      width: 100%;
+      height: 260px;
+      border: 2px solid var(--fc-cyan);
+      border-radius: 4px;
+      background: #05070e;
+    }
+    .copy-toast {
+      display: none;
+      background: #052e16;
+      border: 1.5px solid var(--fc-green);
+      color: #bbf7d0;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      text-align: center;
+    }
+    .copy-toast.active { display: block; }
+  </style>
+</head>
+<body>
+  <!-- HD-2D 立体背景 -->
+  <div class="hd2d-backdrop">
+    <div class="hd2d-godrays"></div>
+    <div class="hd2d-floor"></div>
+    <div class="hd2d-bokeh"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- 3重オートセーブ層③：ロイロノートWebカード / 制限環境検知ガイドバナー -->
+    <div id="loilo-warning-banner" class="loilo-banner">
+      <span>⚠️ このままあそぶと きろくが きえるよ！ みぎうえの『Chromeで ひらく』をおしてね</span>
+      <button type="button" class="fc-btn" style="padding:2px 8px; font-size:0.72rem; flex-shrink:0;" onclick="dismissLoiloBanner()">✖ とじる</button>
+    </div>
+
+    <!-- 上部ステータスHUD（マップ・バトル中表示） -->
+    <header id="top-hud" class="top-hud fc-box">
+      <div class="hud-hero">
+        <div id="hud-sprite" class="hud-sprite"></div>
+        <div class="hud-stats-line">
+          <button type="button" class="hero-name-btn" title="クリックして ゆうしゃの なまえを へんこう" onclick="openNameModal()">
+            <span id="hud-name">ゆうしゃ</span> <span>✏️</span>
+          </button>
+          <span id="hud-hard-badge" class="hard-badge" style="display:none;">🔥 2周目HARD</span>
+          <span class="stat-pill" style="color:#fca5a5;">❤<strong id="hud-cur-hearts">3</strong>/<strong id="hud-max-hearts">3</strong></span>
+          <span class="stat-pill" style="color:#38bdf8;">Lv.<strong id="hud-lv">1</strong></span>
+          <span class="stat-pill" style="color:#fda4af;">こうげき:<strong id="hud-atk">10</strong></span>
+          <span class="stat-pill" style="color:#86efac;">しゅび:<strong id="hud-def">5</strong></span>
+          <span class="exp-bar-wrap">
+            EXP
+            <span class="exp-track"><span id="hud-exp-fill" class="exp-fill"></span></span>
+          </span>
+        </div>
+      </div>
+
+      <div class="hud-btns">
+        <button type="button" class="fc-btn green" onclick="openExportPreviewModal('url')">🔗 セーブつきURLをコピー</button>
+        <button type="button" class="fc-btn gold" onclick="openExportPreviewModal('code')">📄 HTMLプレビュー・かきだし</button>
+        <button type="button" class="fc-btn cyan" onclick="goMap()">🗺️ マップ</button>
+        <button type="button" class="fc-btn" id="btn-mute-hud" onclick="toggleMute()">🔊</button>
+      </div>
+    </header>
+
+    <!-- =========================================================
+         1. タイトル画面
+    ========================================================= -->
+    <section id="screen-title" class="screen active">
+      <div class="title-center">
+        <div class="title-window fc-box">
+          <span class="quest-tag">HD-2D かけ算コマンドRPG ／ 全31ステージ ／ 赤いハート(❤)制</span>
+
+          <div>
+            <h1 class="game-logo">九九クエスト</h1>
+            <p class="game-sublogo">～かけ算の塔と消えた姫～</p>
+          </div>
+
+          <div class="title-cast-row">
+            <div id="title-hero-sprite" class="hero-showcase"></div>
+            <div style="font-size:1.3rem; color:#fde047;">⚔️👑</div>
+            <div id="title-princess-sprite" class="hero-showcase" style="animation-delay:0.4s;"></div>
+          </div>
+
+          <div class="name-display-bar">
+            <span>ゆうしゃの なまえ：</span>
+            <strong id="title-hero-name-lbl" style="color:#fde047; font-size:1.05rem;">ゆうしゃ</strong>
+            <button type="button" class="fc-btn gold" style="padding:3px 9px; font-size:0.76rem;" onclick="openNameModal()">✏️ なまえをかえる</button>
+          </div>
+
+          <div id="title-save-status" class="save-status-pill">✨ 3重オートセーブ有効（クリアや なまえ変更が じどうできろくされます）</div>
+
+          <div class="title-actions">
+            <button type="button" id="btn-continue" class="fc-btn green" style="display:none; padding:9px; font-size:0.95rem;" onclick="continueAdventure()">
+              ▶ つづきから はじめる（Lv.1 ／ ❤3/3 ／ 0/31クリア）
+            </button>
+            <button type="button" id="btn-start-new" class="fc-btn gold" style="padding:9px; font-size:0.98rem;" onclick="startNewAdventure()">
+              ★ はじめから ぼうけんする
+            </button>
+            <div class="title-sub-actions">
+              <button type="button" class="fc-btn cyan" onclick="openExportPreviewModal('url')">
+                🔗 セーブつきURLをコピー
+              </button>
+              <button type="button" class="fc-btn gold" onclick="openExportPreviewModal('code')">
+                📄 HTMLプレビュー・かきだし
+              </button>
+              <button type="button" class="fc-btn" id="btn-mute-title" onclick="toggleMute()">
+                🔊 おと：ON
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         2. ステージマップ画面（全31ステージ構成）
+    ========================================================= -->
+    <section id="screen-map" class="screen">
+      <div class="map-panel fc-box">
+        <div class="map-header-row">
+          <span style="color:#fde047; font-size:0.9rem; font-weight:700;">🏰 かけ算の塔（クリア: <strong id="map-clear-count">0</strong> / 31ステージ）</span>
+          <span id="map-guide-text" style="font-size:0.73rem; color:#bae6fd;">ボス撃破で 最大❤＋1 ＆ ぜんかいふく！</span>
+        </div>
+
+        <div class="map-tab-bar">
+          <button type="button" class="map-tab active" id="mtab-1" onclick="selectMapTab(1)">1〜3の段（誤答-1❤）</button>
+          <button type="button" class="map-tab" id="mtab-2" onclick="selectMapTab(2)">4〜6の段（誤答-2❤）</button>
+          <button type="button" class="map-tab" id="mtab-3" onclick="selectMapTab(3)">7〜9の段（誤答-3❤）</button>
+          <button type="button" class="map-tab" id="mtab-4" onclick="selectMapTab(4)">🔒 スペシャル・ラスボス</button>
+        </div>
+
+        <div id="stage-grid" class="stage-grid"></div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         3. バトル画面（赤いハート❤制・誤答ダメージステージ別）
+    ========================================================= -->
+    <section id="screen-battle" class="screen">
+      <div id="battle-panel" class="battle-panel fc-box">
+        <!-- モンスター側 -->
+        <div class="enemy-field">
+          <div class="field-top">
+            <span id="btl-stage-badge" class="stage-badge">1の段 のぼり（誤答 -1❤）</span>
+            <button type="button" class="fc-btn" style="padding:3px 8px; font-size:0.72rem;" onclick="fleeBattle()">▶ にげる</button>
+          </div>
+
+          <div id="btl-enemy-name" class="enemy-name-plate">スライム</div>
+
+          <!-- 敵の赤いハート（❤）一覧 -->
+          <div class="enemy-heart-box">
+            <div class="enemy-heart-header">
+              <span>てきの ハート</span>
+              <span id="btl-enemy-heart-count">❤ 9 / 9</span>
+            </div>
+            <div id="btl-enemy-hearts" class="heart-grid enemy-heart-grid"></div>
+          </div>
+
+          <div id="btl-sprite-stage" class="sprite-stage"></div>
+          <div id="pop-dmg" class="pop-dmg">-1❤</div>
+
+          <!-- 主人公の赤いハート（❤） -->
+          <div class="hero-hp-bar">
+            <div class="hero-heart-wrap">
+              <strong id="btl-hero-name" style="color:#fde047;">ゆうしゃ:</strong>
+              <div id="btl-hero-hearts" class="heart-grid hero-heart-grid"></div>
+            </div>
+            <button type="button" class="fc-btn gold" style="padding:2px 8px; font-size:0.72rem; flex-shrink:0;" onclick="showBattleHint()">💡 ヒント</button>
+          </div>
+        </div>
+
+        <!-- コマンド＆テンキー側 -->
+        <div class="command-field">
+          <div class="speed-box">
+            <div class="speed-labels">
+              <span>⚡ 5びょう以内 はやわざ！（ボス戦で ❤2〜3こ削り！）</span>
+              <span id="speed-timer-txt">5.0s</span>
+            </div>
+            <div class="speed-bar"><div id="speed-timer-fill" class="speed-fill"></div></div>
+          </div>
+
+          <div class="formula-box">
+            <div class="formula-row">
+              <span id="btl-formula">5 × 3 ＝</span>
+              <span id="btl-ans-slot" class="ans-slot">？</span>
+            </div>
+            <div id="btl-msg" class="msg-window">すうじを おして こたえよう！（自動判定）</div>
+          </div>
+
+          <div class="keypad-grid">
+            <button type="button" class="k-btn" onclick="pressDigit(7)">7</button>
+            <button type="button" class="k-btn" onclick="pressDigit(8)">8</button>
+            <button type="button" class="k-btn" onclick="pressDigit(9)">9</button>
+            <button type="button" class="k-btn" onclick="pressDigit(4)">4</button>
+            <button type="button" class="k-btn" onclick="pressDigit(5)">5</button>
+            <button type="button" class="k-btn" onclick="pressDigit(6)">6</button>
+            <button type="button" class="k-btn" onclick="pressDigit(1)">1</button>
+            <button type="button" class="k-btn" onclick="pressDigit(2)">2</button>
+            <button type="button" class="k-btn" onclick="pressDigit(3)">3</button>
+            <button type="button" class="k-btn del" onclick="pressBackspace()">◀ 1もじけす</button>
+            <button type="button" class="k-btn" onclick="pressDigit(0)">0</button>
+            <button type="button" class="k-btn ok" onclick="pressSubmit()">⚔️ こうげき</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         4. ラスボス撃破後「お姫様救出演出」＆「THE END」エンディング画面
+    ========================================================= -->
+    <section id="screen-ending" class="screen">
+      <div class="ending-center">
+        <div class="ending-window fc-box">
+          <span class="quest-tag" style="color:#fbcfe8; border-color:#f472b6;">★ 全31ステージ完全制覇・お姫様救出 ★</span>
+
+          <div class="rescue-stage">
+            <div id="rescue-heart-pop" class="rescue-heart-pop">💖✨👑✨💖</div>
+            <div id="rescue-actors" class="rescue-actors">
+              <div id="end-hero-sprite"></div>
+              <div id="end-princess-sprite"></div>
+            </div>
+          </div>
+
+          <div id="rescue-dialog-box" class="rescue-dialog-box"></div>
+
+          <div id="the-end-text" class="the-end-text">THE END</div>
+
+          <div style="display:flex; flex-direction:column; gap:7px; width:100%; max-width:460px;">
+            <button type="button" class="fc-btn red" style="width:100%; padding:10px 12px; font-size:0.9rem; border-color:#fde047;" onclick="startHardModeNewGamePlus()">
+              🔥 2周目（ハードモード）へ ちょうせん！（Lvひきつぎ・❤2こスタート）
+            </button>
+            <div style="display:flex; gap:8px; width:100%; flex-wrap:wrap;">
+              <button type="button" class="fc-btn green" style="flex:1; padding:8px 10px; font-size:0.82rem;" onclick="openExportPreviewModal('url')">
+                🔗 クリアきろくURLをコピー
+              </button>
+              <button type="button" class="fc-btn gold" style="flex:1; padding:8px 10px; font-size:0.82rem;" onclick="returnToTitle()">
+                ▶ タイトルへ もどる
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =========================================================
+       モーダル1：バトル勝利・敗北結果
+  ========================================================= -->
+  <div id="modal-result" class="modal-bg">
+    <div class="modal-win fc-box" style="max-width:460px; text-align:center;">
+      <div class="modal-bar" style="justify-content:center;">
+        <span id="res-title">★ ステージクリア！ ★</span>
+      </div>
+      <div class="modal-body" style="align-items:center;">
+        <div id="res-icon" style="font-size:2.4rem;">🏆</div>
+        <div id="res-msg" style="font-size:0.88rem; line-height:1.55;"></div>
+        <button type="button" class="fc-btn cyan" style="padding:9px 16px; width:100%; font-size:0.92rem;" onclick="closeResultModal()">
+          ▶ マップへ もどる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル2：ゆうしゃの なまえ変更（いつでも変更可能）
+  ========================================================= -->
+  <div id="modal-name" class="modal-bg">
+    <div class="modal-win fc-box" style="max-width:420px; text-align:center;">
+      <div class="modal-bar">
+        <span>✏️ ゆうしゃの なまえを へんこう</span>
+        <button type="button" class="fc-btn red" style="padding:3px 9px; font-size:0.76rem;" onclick="closeNameModal()">✖ とじる</button>
+      </div>
+      <div class="modal-body" style="align-items:center; gap:10px;">
+        <div id="name-modal-sprite"></div>
+        <div style="font-size:0.82rem; color:#fef08a;">あたらしい なまえを いれてね（6もじまで）</div>
+        <input id="modal-name-input" class="fc-input" type="text" maxlength="6" placeholder="ゆうしゃ">
+        <button type="button" class="fc-btn gold" style="width:100%; padding:10px; font-size:0.95rem;" onclick="confirmNameChange()">
+          ✅ この なまえに けってい！
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル3：📄 HTMLプレビュー・かきだし ＆ 🖥️ ライブプレビュー ＆ 🔗 セーブURL同期
+  ========================================================= -->
+  <div id="modal-export-preview" class="modal-bg">
+    <div class="modal-win fc-box">
+      <div class="modal-bar">
+        <span>📄 HTMLプレビュー・かきだし ／ ライブ動作確認 ／ セーブ同期</span>
+        <button type="button" class="fc-btn red" style="padding:3px 10px; font-size:0.78rem;" onclick="closeExportPreviewModal()">✖ とじる</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn active" id="ex-tab-code" onclick="switchExportTab('code')">📄 ソースコードプレビュー</button>
+          <button type="button" class="modal-tab-btn" id="ex-tab-live" onclick="switchExportTab('live')">🖥️ ライブミニプレビュー・DL</button>
+          <button type="button" class="modal-tab-btn" id="ex-tab-url" onclick="switchExportTab('url')">🔗 セーブ・URL同期</button>
+        </div>
+
+        <div id="export-toast" class="copy-toast"></div>
+
+        <!-- タブA：ソースコードプレビュー＆コピー -->
+        <div id="ex-pane-code" style="display:flex; flex-direction:column; gap:7px;">
+          <div class="spec-strip">
+            <strong>【完全単一HTMLソースコード】</strong> 外部CDNや外部ファイルに一切依存していません。<br>
+            Googleサイトの「埋め込みコード」へそのまま貼り付けて公開できます。
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; color:#fde047;">
+            <span>▼ ソースコードプレビュー（行番号付き）</span>
+            <span id="code-stats-lbl">0 行 / 0 文字 / 0 KB</span>
+          </div>
+          <div class="code-viewer-wrap">
+            <div id="code-line-numbers" class="line-numbers">1</div>
+            <textarea id="html-source-viewer" class="code-viewer" readonly onscroll="syncLineNumberScroll()"></textarea>
+          </div>
+          <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap:6px;">
+            <button type="button" class="fc-btn gold" style="padding:9px; font-size:0.84rem;" onclick="copyStandaloneHtml()">
+              📋 コードをコピー（Googleサイト埋め込み用）
+            </button>
+            <button type="button" class="fc-btn green" style="padding:9px; font-size:0.84rem;" onclick="downloadStandaloneHtml()">
+              ⬇️ kuku_quest.html をダウンロード
+            </button>
+          </div>
+        </div>
+
+        <!-- タブB：ライブミニプレビュー（iframe srcdoc）＆ HTMLダウンロード -->
+        <div id="ex-pane-live" style="display:none; flex-direction:column; gap:7px;">
+          <div class="spec-strip">
+            <strong>【単一HTML ライブミニプレビュー＆エクスポート】</strong><br>
+            下の画面は単一HTMLコード（<code>srcdoc</code>）を実際に描画したライブプレビューです。このまま操作確認およびファイル書き出しができます。
+          </div>
+          <iframe id="live-preview-iframe" class="live-preview-frame" title="九九クエスト ライブプレビュー"></iframe>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:0.76rem; color:#cbd5e1;">ファイル名：<strong style="color:#fde047;">kuku_quest.html</strong>（<span id="dl-byte-size">0 KB</span>）</span>
+            <button type="button" class="fc-btn green" style="padding:9px 16px; font-size:0.88rem;" onclick="downloadStandaloneHtml()">
+              ⬇️ kuku_quest.html をダウンロード
+            </button>
+          </div>
+        </div>
+
+        <!-- タブC：セーブデータ（JSONプレビュー）・URLハッシュ同期・リセット -->
+        <div id="ex-pane-url" style="display:none; flex-direction:column; gap:7px;">
+          <div class="spec-strip">
+            いまの <strong>なまえ・レベル・現在❤/最大❤・クリア状況</strong> が入った とくべつなURLだよ！<br>
+            コピーして <strong>ロイロノートに はる</strong> か、<strong>Chromeで おきにいり（★）</strong> にすると、つぎも つづきから あそべるよ！
+          </div>
+          <div id="save-summary-box" style="background:#020617; border:1.5px solid #38bdf8; padding:6px 10px; border-radius:4px; font-size:0.76rem; color:#bae6fd; line-height:1.45;"></div>
+          <textarea id="share-url-viewer" class="url-viewer" readonly onclick="this.select()"></textarea>
+          <div style="display:grid; grid-template-columns: 1.5fr 0.75fr; gap:6px;">
+            <button type="button" class="fc-btn green" style="padding:9px; font-size:0.86rem;" onclick="copyShareUrl()">
+              📋 セーブつきURLを ワンタップで コピーする
+            </button>
+            <button type="button" id="btn-reset-save" class="fc-btn red" style="padding:9px; font-size:0.78rem;" onclick="handleResetSaveData()">
+              🗑️ きろくリセット
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. レトロ8bit効果音（Web Audio API・外部ファイル不要）
+    ===================================================================== */
+    const RetroAudio = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function play(freq, type, dur, delay = 0, vol = 0.12) {
+        if (muted) return;
+        try {
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) ctx = new AC();
+          }
+          if (!ctx) return;
+          if (ctx.state === 'suspended') ctx.resume();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+          gain.gain.setValueAtTime(vol, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + dur);
+        } catch (e) {}
+      }
+
+      return {
+        toggle() { muted = !muted; return muted; },
+        blip() { play(720, 'square', 0.04, 0, 0.08); },
+        slash() { play(260, 'sawtooth', 0.08, 0, 0.13); play(587.33, 'square', 0.1, 0.04, 0.12); },
+        fastSlash() { play(587.33, 'square', 0.06, 0, 0.13); play(880, 'square', 0.08, 0.05, 0.14); play(1174.66, 'square', 0.14, 0.1, 0.14); },
+        damage() { play(160, 'sawtooth', 0.16, 0, 0.15); play(115, 'square', 0.2, 0.1, 0.15); },
+        levelUp() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => play(f, 'square', 0.11, i * 0.07, 0.13)); },
+        victory() { [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => play(f, 'square', i === 5 ? 0.28 : 0.1, i * 0.09, 0.14)); },
+        rescueFanfare() {
+          const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.51, 1567.98];
+          notes.forEach((f, i) => play(f, 'square', i >= 6 ? 0.26 : 0.11, i * 0.11, 0.13));
+        }
+      };
+    })();
+
+    function toggleMute() {
+      const m = RetroAudio.toggle();
+      document.getElementById('btn-mute-title').textContent = m ? '🔇 おと：OFF' : '🔊 おと：ON';
+      document.getElementById('btn-mute-hud').textContent = m ? '🔇' : '🔊';
+      if (!m) RetroAudio.blip();
+    }
+
+    /* =====================================================================
+       2. ドット絵風 SVG スプライト生成（勇者・お姫様・モンスター）
+    ===================================================================== */
+    function pixelHeroSvg(size = 42) {
+      return `
+        <svg viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges">
+          <rect x="5" y="1" width="6" height="1" fill="#facc15"/>
+          <rect x="4" y="2" width="8" height="2" fill="#92400e"/>
+          <rect x="3" y="4" width="2" height="3" fill="#92400e"/>
+          <rect x="11" y="4" width="2" height="3" fill="#92400e"/>
+          <rect x="5" y="4" width="6" height="4" fill="#fed7aa"/>
+          <rect x="6" y="5" width="1" height="2" fill="#0f172a"/>
+          <rect x="9" y="5" width="1" height="2" fill="#0f172a"/>
+          <rect x="3" y="8" width="10" height="5" fill="#2563eb"/>
+          <rect x="5" y="8" width="6" height="4" fill="#60a5fa"/>
+          <rect x="5" y="11" width="6" height="1" fill="#facc15"/>
+          <rect x="13" y="3" width="1" height="7" fill="#e2e8f0"/>
+          <rect x="12" y="9" width="3" height="1" fill="#facc15"/>
+          <rect x="4" y="13" width="3" height="2" fill="#78350f"/>
+          <rect x="9" y="13" width="3" height="2" fill="#78350f"/>
+        </svg>
+      `;
+    }
+
+    function pixelPrincessSvg(size = 76) {
+      return `
+        <svg viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges">
+          <rect x="6" y="1" width="4" height="1" fill="#facc15"/>
+          <rect x="5" y="2" width="6" height="1" fill="#f59e0b"/>
+          <rect x="4" y="3" width="8" height="2" fill="#fde047"/>
+          <rect x="3" y="5" width="2" height="4" fill="#fde047"/>
+          <rect x="11" y="5" width="2" height="4" fill="#fde047"/>
+          <rect x="5" y="5" width="6" height="4" fill="#fed7aa"/>
+          <rect x="6" y="6" width="1" height="2" fill="#1e1b4b"/>
+          <rect x="9" y="6" width="1" height="2" fill="#1e1b4b"/>
+          <rect x="5" y="9" width="6" height="2" fill="#f472b6"/>
+          <rect x="3" y="11" width="10" height="3" fill="#ec4899"/>
+          <rect x="2" y="14" width="12" height="1" fill="#fbcfe8"/>
+        </svg>
+      `;
+    }
+
+    function pixelMonsterSvg(kind, color = '#38bdf8') {
+      if (kind === 'slime') {
+        return `
+          <svg viewBox="0 0 16 16" width="104" height="104" shape-rendering="crispEdges">
+            <rect x="7" y="2" width="2" height="2" fill="${color}"/>
+            <rect x="5" y="4" width="6" height="2" fill="${color}"/>
+            <rect x="3" y="6" width="10" height="3" fill="${color}"/>
+            <rect x="2" y="9" width="12" height="4" fill="${color}"/>
+            <rect x="3" y="13" width="10" height="1" fill="${color}"/>
+            <rect x="4" y="6" width="2" height="1" fill="#ffffff"/>
+            <rect x="5" y="9" width="2" height="2" fill="#0f172a"/>
+            <rect x="9" y="9" width="2" height="2" fill="#0f172a"/>
+            <rect x="6" y="12" width="4" height="1" fill="#0f172a"/>
+          </svg>
+        `;
+      }
+      if (kind === 'maou') {
+        return `
+          <svg viewBox="0 0 16 16" width="110" height="110" shape-rendering="crispEdges">
+            <rect x="2" y="1" width="2" height="3" fill="#facc15"/>
+            <rect x="12" y="1" width="2" height="3" fill="#facc15"/>
+            <rect x="4" y="3" width="8" height="3" fill="#581c87"/>
+            <rect x="2" y="6" width="12" height="7" fill="#3b0764"/>
+            <rect x="4" y="6" width="2" height="2" fill="#ef4444"/>
+            <rect x="10" y="6" width="2" height="2" fill="#ef4444"/>
+            <rect x="5" y="10" width="6" height="2" fill="#fde047"/>
+            <rect x="1" y="7" width="1" height="6" fill="#facc15"/>
+            <rect x="14" y="7" width="1" height="6" fill="#facc15"/>
+            <rect x="3" y="13" width="3" height="2" fill="#1e1b4b"/>
+            <rect x="10" y="13" width="3" height="2" fill="#1e1b4b"/>
+          </svg>
+        `;
+      }
+      return `
+        <svg viewBox="0 0 16 16" width="106" height="106" shape-rendering="crispEdges">
+          <rect x="3" y="1" width="2" height="2" fill="#fde047"/>
+          <rect x="11" y="1" width="2" height="2" fill="#fde047"/>
+          <rect x="3" y="3" width="10" height="9" fill="${color}"/>
+          <rect x="1" y="5" width="2" height="5" fill="#f59e0b"/>
+          <rect x="13" y="5" width="2" height="5" fill="#f59e0b"/>
+          <rect x="5" y="5" width="2" height="2" fill="#fef08a"/>
+          <rect x="9" y="5" width="2" height="2" fill="#fef08a"/>
+          <rect x="5" y="9" width="6" height="2" fill="#ffffff"/>
+          <rect x="4" y="12" width="3" height="3" fill="${color}"/>
+          <rect x="9" y="12" width="3" height="3" fill="${color}"/>
+        </svg>
+      `;
+    }
+
+    /* =====================================================================
+       3. 赤いハート（❤）制ステージ定数 ＆ 成長システム
+    ===================================================================== */
+    const SPECIAL_STAGES = [
+      { id: 'sp1', num: 28, title: 'スペシャルステージ①', enemy: 'ツインドラゴン', hearts: 30, exp: 3200, color: '#ef4444' },
+      { id: 'sp2', num: 29, title: 'スペシャルステージ②', enemy: 'ファントムロード', hearts: 30, exp: 4800, color: '#a855f7' },
+      { id: 'sp3', num: 30, title: 'スペシャルステージ③', enemy: 'ゴールドゴーレム', hearts: 30, exp: 7000, color: '#f59e0b' }
+    ];
+
+    // 全31ステージの固定ビット順（URLハッシュの超短縮圧縮用）
+    const STAGE_KEYS = [
+      'd1_up', 'd1_down', 'd1_shuf',
+      'd2_up', 'd2_down', 'd2_shuf',
+      'd3_up', 'd3_down', 'd3_shuf',
+      'd4_up', 'd4_down', 'd4_shuf',
+      'd5_up', 'd5_down', 'd5_shuf',
+      'd6_up', 'd6_down', 'd6_shuf',
+      'd7_up', 'd7_down', 'd7_shuf',
+      'd8_up', 'd8_down', 'd8_shuf',
+      'd9_up', 'd9_down', 'd9_shuf',
+      'sp1', 'sp2', 'sp3', 'final_boss'
+    ];
+
+    function neededExp(lv) {
+      return 35 + lv * 22;
+    }
+
+    function calcStatsForLevel(lv) {
+      const l = Math.max(1, Math.floor(lv));
+      return {
+        atk: 10 + (l - 1) * 4,
+        def: 5 + (l - 1) * 2
+      };
+    }
+
+    // 主人公の最大ハート数：
+    // 【1周目通常モード】初期3個 ＋ 1〜9の段ボス(9体) ＋ スペシャル①〜③(3体) 初回撃破ごとに＋1（最大15個）
+    // 【2周目ハードモード】最初から最後まで最大ハートは「2個」固定（ボス撃破で最大❤は増えない）
+    function calcHeroMaxHearts(clearedObj, isHard = false) {
+      if (isHard) return 2;
+      let bossCount = 0;
+      for (let d = 1; d <= 9; d++) {
+        if (clearedObj && clearedObj[`d${d}_shuf`]) bossCount++;
+      }
+      SPECIAL_STAGES.forEach(sp => {
+        if (clearedObj && clearedObj[sp.id]) bossCount++;
+      });
+      return 3 + bossCount;
+    }
+
+    // 誤答時の主人公ハート減少量
+    // 【2周目ハードモード】全モンスター一律 1ダメージ
+    // 【1周目通常モード】1〜3段:1、4〜6段:2、7〜9段:3、スペシャル:4、ラスボス:5
+    function getWrongPenaltyForStage(stageId, dan, isHard = false) {
+      if (isHard) return 1;
+      if (stageId === 'final_boss') return 5;
+      if (stageId === 'sp1' || stageId === 'sp2' || stageId === 'sp3') return 4;
+      if (dan >= 7) return 3;
+      if (dan >= 4) return 2;
+      return 1;
+    }
+
+    // ボス戦・スペシャル・ラスボスでの1問正解ハート削り数（レベル上昇や5秒はやわざで2〜3個一気に削る）
+    function calcBossHeartDamage(lv, isFast, enemyMaxHearts) {
+      let dmg = 1;
+      if (lv >= 16) dmg = 2;
+      if (isFast) dmg += 1;
+      // 最低5問は解答させるための上限（最小❤20のボスでも最大3個削り）
+      const maxPerHit = Math.max(1, Math.min(3, Math.floor(enemyMaxHearts / 6)));
+      return Math.min(dmg, maxPerHit);
+    }
+
+    let hero = {
+      name: 'ゆうしゃ',
+      lv: 1,
+      exp: 0,
+      curHearts: 3,
+      maxHearts: 3,
+      atk: 10,
+      def: 5,
+      hardMode: false,
+      cleared: {},
+      updatedAt: 0
+    };
+
+    function syncHeroDerivedStats() {
+      const s = calcStatsForLevel(hero.lv);
+      hero.atk = s.atk;
+      hero.def = s.def;
+      hero.maxHearts = calcHeroMaxHearts(hero.cleared, !!hero.hardMode);
+      if (typeof hero.curHearts !== 'number' || isNaN(hero.curHearts) || hero.curHearts <= 0) {
+        hero.curHearts = hero.maxHearts;
+      } else if (hero.curHearts > hero.maxHearts) {
+        hero.curHearts = hero.maxHearts;
+      }
+    }
+
+    function resetHeroState(name) {
+      hero = {
+        name: (name || 'ゆうしゃ').slice(0, 6),
+        lv: 1,
+        exp: 0,
+        curHearts: 3,
+        maxHearts: 3,
+        atk: 10,
+        def: 5,
+        hardMode: false,
+        cleared: {},
+        updatedAt: Date.now()
+      };
+      syncHeroDerivedStats();
+    }
+
+    function count27DanStages() {
+      let c = 0;
+      for (let d = 1; d <= 9; d++) {
+        if (hero.cleared[`d${d}_up`]) c++;
+        if (hero.cleared[`d${d}_down`]) c++;
+        if (hero.cleared[`d${d}_shuf`]) c++;
+      }
+      return c;
+    }
+
+    function count3SpecialStages() {
+      let c = 0;
+      SPECIAL_STAGES.forEach(s => { if (hero.cleared[s.id]) c++; });
+      return c;
+    }
+
+    function countTotal31Stages() {
+      return count27DanStages() + count3SpecialStages() + (hero.cleared['final_boss'] ? 1 : 0);
+    }
+
+    function buildHeartsHtml(cur, max, prevCur = null) {
+      let html = '';
+      for (let i = 0; i < max; i++) {
+        if (i < cur) {
+          html += '<span class="h-icon full">❤</span>';
+        } else if (prevCur !== null && i < prevCur) {
+          html += '<span class="h-icon empty lost-now">❤</span>';
+        } else {
+          html += '<span class="h-icon empty">❤</span>';
+        }
+      }
+      return html;
+    }
+
+    /* =====================================================================
+       4. 3重オートセーブエンジン（localStorage ＋ IndexedDB ＋ URLハッシュ同期）
+    ===================================================================== */
+    const TripleAutoSave = (() => {
+      const LS_KEY = 'kuku_quest_princess_v2';
+      const DB_NAME = 'KukuQuestPrincessDB';
+      const STORE_NAME = 'saves';
+      let dbPromise = null;
+
+      function openDb() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          try {
+            if (!window.indexedDB) return resolve(null);
+            const req = window.indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+              }
+            };
+            req.onsuccess = (e) => resolve(e.target.result);
+            req.onerror = () => resolve(null);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+        return dbPromise;
+      }
+
+      function packClearedMask(clearedObj) {
+        let mask = 0n;
+        STAGE_KEYS.forEach((k, idx) => {
+          if (clearedObj && clearedObj[k]) {
+            mask |= (1n << BigInt(idx));
+          }
+        });
+        return mask.toString(36);
+      }
+
+      function unpackClearedMask(b36) {
+        const cleared = {};
+        try {
+          let mask = 0n;
+          const chars = '0123456789abcdefghijklmnopqrstuvwxyz';
+          for (const ch of String(b36 || '').toLowerCase()) {
+            const val = chars.indexOf(ch);
+            if (val >= 0) mask = mask * 36n + BigInt(val);
+          }
+          STAGE_KEYS.forEach((k, idx) => {
+            if ((mask & (1n << BigInt(idx))) !== 0n) {
+              cleared[k] = true;
+            }
+          });
+        } catch (e) {}
+        return cleared;
+      }
+
+      function encodeHashPayload(h) {
+        syncHeroDerivedStats();
+        const compact = {
+          n: (h.name || 'ゆうしゃ').slice(0, 6),
+          l: Math.max(1, Number(h.lv) || 1),
+          e: Math.max(0, Number(h.exp) || 0),
+          h: Math.max(1, Math.min(h.maxHearts, Number(h.curHearts) || h.maxHearts)),
+          m: h.hardMode ? 1 : 0,
+          c: packClearedMask(h.cleared)
+        };
+        const json = JSON.stringify(compact);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodeHashPayload(hashToken) {
+        try {
+          let b64 = String(hashToken || '').replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const json = new TextDecoder().decode(bytes);
+          const obj = JSON.parse(json);
+          if (!obj || typeof obj.l !== 'number') return null;
+          const isHard = !!obj.m;
+          const cleared = unpackClearedMask(obj.c);
+          const maxH = calcHeroMaxHearts(cleared, isHard);
+          const curH = typeof obj.h === 'number' ? Math.max(1, Math.min(maxH, Math.floor(obj.h))) : maxH;
+          const st = calcStatsForLevel(obj.l);
+          return {
+            name: String(obj.n || 'ゆうしゃ').slice(0, 6),
+            lv: Math.max(1, Math.floor(obj.l)),
+            exp: Math.max(0, Math.floor(obj.e || 0)),
+            hardMode: isHard,
+            cleared,
+            curHearts: curH,
+            maxHearts: maxH,
+            atk: st.atk,
+            def: st.def,
+            updatedAt: Date.now()
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function buildShareableUrl(h) {
+        const token = encodeHashPayload(h);
+        const base = window.location.href.split('#')[0];
+        return `${base}#d=${token}`;
+      }
+
+      async function saveAll(h) {
+        syncHeroDerivedStats();
+        h.updatedAt = Date.now();
+        const serialized = JSON.stringify({
+          name: h.name,
+          lv: h.lv,
+          exp: h.exp,
+          curHearts: h.curHearts,
+          hardMode: !!h.hardMode,
+          cleared: h.cleared,
+          updatedAt: h.updatedAt
+        });
+
+        try {
+          window.localStorage.setItem(LS_KEY, serialized);
+        } catch (e) {}
+
+        try {
+          const db = await openDb();
+          if (db) {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(serialized, LS_KEY);
+          }
+        } catch (e) {}
+
+        try {
+          const token = encodeHashPayload(h);
+          window.history.replaceState(null, '', `#d=${token}`);
+        } catch (e) {}
+      }
+
+      function parseStoredJson(raw) {
+        if (!raw) return null;
+        try {
+          const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (!obj || typeof obj.lv !== 'number') return null;
+          const isHard = !!obj.hardMode;
+          const cleared = obj.cleared || {};
+          const maxH = calcHeroMaxHearts(cleared, isHard);
+          const curH = typeof obj.curHearts === 'number'
+            ? Math.max(1, Math.min(maxH, Math.floor(obj.curHearts)))
+            : maxH;
+          const st = calcStatsForLevel(obj.lv);
+          return {
+            name: String(obj.name || 'ゆうしゃ').slice(0, 6),
+            lv: Math.max(1, Math.floor(obj.lv)),
+            exp: Math.max(0, Math.floor(obj.exp || 0)),
+            hardMode: isHard,
+            cleared,
+            curHearts: curH,
+            maxHearts: maxH,
+            atk: st.atk,
+            def: st.def,
+            updatedAt: obj.updatedAt || 0
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      async function loadInitial() {
+        let fromHash = null;
+        try {
+          const h = window.location.hash || '';
+          const m = h.match(/#d=([A-Za-z0-9\-_]+)/);
+          if (m && m[1]) {
+            fromHash = decodeHashPayload(m[1]);
+          }
+        } catch (e) {}
+
+        let fromLs = null;
+        try {
+          fromLs = parseStoredJson(window.localStorage.getItem(LS_KEY));
+        } catch (e) {}
+
+        let fromIdb = null;
+        try {
+          const db = await openDb();
+          if (db) {
+            fromIdb = await new Promise((resolve) => {
+              const tx = db.transaction(STORE_NAME, 'readonly');
+              const req = tx.objectStore(STORE_NAME).get(LS_KEY);
+              req.onsuccess = () => resolve(parseStoredJson(req.result));
+              req.onerror = () => resolve(null);
+            });
+          }
+        } catch (e) {}
+
+        if (fromHash) {
+          await saveAll(fromHash);
+          return { data: fromHash, source: 'URLから じどうふくげん！' };
+        }
+
+        const candidates = [fromLs, fromIdb].filter(Boolean);
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => {
+            const cA = Object.keys(a.cleared || {}).length;
+            const cB = Object.keys(b.cleared || {}).length;
+            if (cB !== cA) return cB - cA;
+            if (b.lv !== a.lv) return b.lv - a.lv;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          });
+          const best = candidates[0];
+          await saveAll(best);
+          return { data: best, source: 'ブラウザから じどうふくげん！' };
+        }
+
+        return { data: null, source: null };
+      }
+
+      return { saveAll, loadInitial, buildShareableUrl };
+    })();
+
+    /* =====================================================================
+       5. ロイロノートWebカード / 制限環境自動検知
+    ===================================================================== */
+    function detectRestrictedWebView() {
+      let inIframe = false;
+      try {
+        inIframe = window.self !== window.top;
+      } catch (e) {
+        inIframe = true;
+      }
+
+      let lsBlocked = false;
+      try {
+        const testKey = '__kuku_ls_probe__';
+        window.localStorage.setItem(testKey, '1');
+        if (window.localStorage.getItem(testKey) !== '1') lsBlocked = true;
+        window.localStorage.removeItem(testKey);
+      } catch (e) {
+        lsBlocked = true;
+      }
+
+      const ua = navigator.userAgent || '';
+      const isWebView = /LoiLo|wv\)|WebView/i.test(ua);
+
+      return inIframe || lsBlocked || isWebView;
+    }
+
+    function dismissLoiloBanner() {
+      RetroAudio.blip();
+      document.getElementById('loilo-warning-banner').classList.remove('active');
+    }
+
+    /* =====================================================================
+       6. 画面遷移 ＆ いつでも名前変更モーダル ＆ マップ描画
+    ========================================================= */
+    let currentMapTab = 1;
+    let hasRestoredSave = false;
+    let endingTimers = [];
+
+    function clearEndingTimers() {
+      endingTimers.forEach(t => clearTimeout(t));
+      endingTimers = [];
+    }
+
+    function switchScreen(name) {
+      clearEndingTimers();
+      document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+      const hud = document.getElementById('top-hud');
+
+      if (name === 'title') {
+        hud.classList.remove('active');
+        document.getElementById('screen-title').classList.add('active');
+        document.getElementById('title-hero-sprite').innerHTML = pixelHeroSvg(78);
+        document.getElementById('title-princess-sprite').innerHTML = pixelPrincessSvg(76);
+        refreshTitleSaveButtons();
+      } else if (name === 'map') {
+        hud.classList.add('active');
+        document.getElementById('screen-map').classList.add('active');
+        updateHud();
+        renderStageMap();
+      } else if (name === 'battle') {
+        hud.classList.add('active');
+        document.getElementById('screen-battle').classList.add('active');
+        updateHud();
+      } else if (name === 'ending') {
+        hud.classList.remove('active');
+        document.getElementById('screen-ending').classList.add('active');
+        playPrincessRescueEnding();
+      }
+    }
+
+    function refreshTitleSaveButtons() {
+      syncHeroDerivedStats();
+      document.getElementById('title-hero-name-lbl').textContent = hero.name;
+      const btnCont = document.getElementById('btn-continue');
+      const statusPill = document.getElementById('title-save-status');
+      const clearedNum = countTotal31Stages();
+      const modeLabel = hero.hardMode ? '【2周目HARD】' : '';
+
+      if (hasRestoredSave && (hero.hardMode || hero.lv > 1 || hero.exp > 0 || clearedNum > 0 || hero.curHearts < hero.maxHearts)) {
+        btnCont.style.display = 'inline-flex';
+        btnCont.textContent = `▶ ${modeLabel}つづきから（${hero.name} Lv.${hero.lv} ／ ❤${hero.curHearts}/${hero.maxHearts} ／ ${clearedNum}/31クリア）`;
+        statusPill.textContent = `💾 オートセーブきろくあり：${modeLabel}${hero.name}（Lv.${hero.lv}・❤${hero.curHearts}/${hero.maxHearts}・${clearedNum}/31クリア）`;
+      } else {
+        btnCont.style.display = 'none';
+        statusPill.textContent = '✨ 3重オートセーブ有効（クリアや なまえ変更が じどうできろくされます）';
+      }
+    }
+
+    function updateHud() {
+      syncHeroDerivedStats();
+      document.getElementById('hud-sprite').innerHTML = pixelHeroSvg(30);
+      document.getElementById('hud-name').textContent = hero.name;
+      document.getElementById('hud-hard-badge').style.display = hero.hardMode ? 'inline-block' : 'none';
+      document.getElementById('hud-cur-hearts').textContent = hero.curHearts;
+      document.getElementById('hud-max-hearts').textContent = hero.maxHearts;
+      document.getElementById('hud-lv').textContent = hero.lv;
+      document.getElementById('hud-atk').textContent = hero.atk;
+      document.getElementById('hud-def').textContent = hero.def;
+      const pct = Math.min(100, Math.round((hero.exp / neededExp(hero.lv)) * 100));
+      document.getElementById('hud-exp-fill').style.width = `${pct}%`;
+    }
+
+    /* ゆうしゃの名前変更モーダル（タイトル・マップ・いつでも変更可） */
+    function openNameModal() {
+      RetroAudio.blip();
+      document.getElementById('name-modal-sprite').innerHTML = pixelHeroSvg(64);
+      const inp = document.getElementById('modal-name-input');
+      inp.value = hero.name;
+      document.getElementById('modal-name').classList.add('active');
+      setTimeout(() => { inp.focus(); inp.select(); }, 40);
+    }
+
+    function closeNameModal() {
+      RetroAudio.blip();
+      document.getElementById('modal-name').classList.remove('active');
+    }
+
+    function confirmNameChange() {
+      RetroAudio.levelUp();
+      const val = document.getElementById('modal-name-input').value.trim();
+      hero.name = (val || 'ゆうしゃ').slice(0, 6);
+      if (btl) {
+        document.getElementById('btl-hero-name').textContent = `${hero.name}:`;
+      }
+      TripleAutoSave.saveAll(hero);
+      updateHud();
+      refreshTitleSaveButtons();
+      document.getElementById('modal-name').classList.remove('active');
+    }
+
+    document.getElementById('modal-name-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') confirmNameChange();
+    });
+
+    function continueAdventure() {
+      RetroAudio.blip();
+      TripleAutoSave.saveAll(hero);
+      switchScreen('map');
+    }
+
+    function startNewAdventure() {
+      RetroAudio.blip();
+      const keepName = hero.name || 'ゆうしゃ';
+      resetHeroState(keepName);
+      hasRestoredSave = true;
+      currentMapTab = 1;
+      TripleAutoSave.saveAll(hero);
+      switchScreen('map');
+    }
+
+    function startHardModeNewGamePlus() {
+      RetroAudio.levelUp();
+      hero.hardMode = true;
+      hero.cleared = {};
+      syncHeroDerivedStats();
+      hero.curHearts = hero.maxHearts;
+      hasRestoredSave = true;
+      currentMapTab = 1;
+      TripleAutoSave.saveAll(hero);
+      switchScreen('map');
+    }
+
+    function returnToTitle() {
+      RetroAudio.blip();
+      switchScreen('title');
+    }
+
+    function goMap() {
+      RetroAudio.blip();
+      if (btl) {
+        if (speedTimer) clearInterval(speedTimer);
+        btl = null;
+      }
+      switchScreen('map');
+    }
+
+    function selectMapTab(idx) {
+      RetroAudio.blip();
+      currentMapTab = idx;
+      renderStageMap();
+    }
+
+    function renderStageMap() {
+      const c27 = count27DanStages();
+      const cSp = count3SpecialStages();
+      const cAll = countTotal31Stages();
+      const isHard = !!hero.hardMode;
+
+      document.getElementById('map-clear-count').textContent = cAll;
+
+      const guide = document.getElementById('map-guide-text');
+      if (isHard) {
+        guide.innerHTML = `<span style="color:#fda4af; font-weight:700;">🔥【2周目HARD】最大❤2こ固定・全てき誤答-1❤（2回まちがうと敗北！）</span>／ ボス撃破で ❤全回復！`;
+      } else if (c27 < 27) {
+        guide.textContent = `のこり❤ ${hero.curHearts}/${hero.maxHearts}（ひきつぎ） ／ ボス撃破で 最大❤＋1 ＆ ぜんかいふく！`;
+      } else if (cSp < 3) {
+        guide.textContent = `スペシャル①〜③解放！ボス撃破で 最大❤＋1＆ぜんかいふく！全クリアで ラスボス出現！`;
+      } else {
+        guide.textContent = `👑 ラスボス「ちょうまおう・ククキング（❤50 / 誤答-5❤）」出現！お姫様を 助け出そう！`;
+      }
+
+      document.getElementById('mtab-1').textContent = isHard ? '🔥 1〜3の段（誤答-1❤）' : '1〜3の段（誤答-1❤）';
+      document.getElementById('mtab-2').textContent = isHard ? '🔥 4〜6の段（誤答-1❤）' : '4〜6の段（誤答-2❤）';
+      document.getElementById('mtab-3').textContent = isHard ? '🔥 7〜9の段（誤答-1❤）' : '7〜9の段（誤答-3❤）';
+
+      [1, 2, 3, 4].forEach(i => {
+        const tabBtn = document.getElementById(`mtab-${i}`);
+        tabBtn.classList.toggle('active', i === currentMapTab);
+        if (i === 4) {
+          tabBtn.classList.toggle('unlocked-sp', c27 >= 27);
+          tabBtn.textContent = c27 >= 27
+            ? (isHard ? '👑 スペシャル・ラスボス（誤答-1❤）' : '👑 スペシャル・ラスボス')
+            : '🔒 スペシャル (27クリアで解放)';
+        }
+      });
+
+      const grid = document.getElementById('stage-grid');
+      grid.innerHTML = '';
+
+      if (currentMapTab <= 3) {
+        const startDan = (currentMapTab - 1) * 3 + 1;
+        for (let dan = startDan; dan < startDan + 3; dan++) {
+          const uOk = !!hero.cleared[`d${dan}_up`];
+          const dOk = !!hero.cleared[`d${dan}_down`];
+          const sOk = !!hero.cleared[`d${dan}_shuf`];
+          const bossUnlocked = uOk && dOk;
+          const pen = getWrongPenaltyForStage(`d${dan}_up`, dan, isHard);
+          const ruleSub = `誤答 -${pen}❤`;
+          const bossBonusNote = isHard ? 'ボス撃破で ❤全回復' : (sOk ? '❤+1済（撃破で全回復）' : 'ボス撃破で ❤+1＆全回復');
+
+          const card = document.createElement('div');
+          card.className = `dan-window ${(uOk && dOk && sOk) ? 'complete' : ''}`;
+          card.innerHTML = `
+            <div class="dan-title-bar">
+              <span>${(uOk && dOk && sOk) ? '👑 ' : '▶ '}${dan}の段（${ruleSub}）</span>
+              <span style="font-size:0.7rem; color:#fca5a5;">${bossBonusNote}</span>
+            </div>
+            <div class="trio-buttons">
+              <button type="button" class="stg-btn ${uOk ? 'cleared' : ''}" onclick="startDanStage(${dan}, 'up')">
+                <span>▲ のぼり</span>
+                <span>${uOk ? '★ クリア' : '❤ 9こ'}</span>
+              </button>
+              <button type="button" class="stg-btn ${dOk ? 'cleared' : ''}" onclick="startDanStage(${dan}, 'down')">
+                <span>▼ くだり</span>
+                <span>${dOk ? '★ クリア' : '❤ 9こ'}</span>
+              </button>
+              <button type="button" class="stg-btn boss ${sOk ? 'cleared' : ''} ${!bossUnlocked ? 'locked' : ''}" ${!bossUnlocked ? 'disabled' : ''} onclick="startDanStage(${dan}, 'shuf')">
+                <span>${bossUnlocked ? '👹 ボス' : '🔒 ボス'}</span>
+                <span style="font-size:0.64rem; line-height:1.15;">${sOk ? '★ 撃破' : (bossUnlocked ? '❤ 20こ' : 'のぼり・くだり クリアで かいほう')}</span>
+              </button>
+            </div>
+          `;
+          grid.appendChild(card);
+        }
+      } else {
+        if (c27 < 27) {
+          const lockDiv = document.createElement('div');
+          lockDiv.className = 'special-card';
+          lockDiv.style.justifyContent = 'center';
+          lockDiv.style.textAlign = 'center';
+          lockDiv.innerHTML = `
+            <div style="font-size:1.1rem; color:#fde047;">🔒 まだ とびらは とざされている！</div>
+            <div style="font-size:0.85rem; color:#e2e8f0; margin-top:6px;">
+              1の段〜9の段の 全27ステージを クリアすると<br>
+              <strong>スペシャルステージ①・②・③（❤30 / 誤答-4❤）</strong> が あらわれるぞ！（あと ${27 - c27} ステージ）
+            </div>
+          `;
+          grid.appendChild(lockDiv);
+          return;
+        }
+
+        SPECIAL_STAGES.forEach(sp => {
+          const ok = !!hero.cleared[sp.id];
+          const spRuleTxt = isHard
+            ? `てき：${sp.enemy}（❤${sp.hearts}個 / 誤答 -1❤）<br><span style="color:#86efac;">★ 撃破で ❤全回復！（最大❤2こ固定）</span>`
+            : `てき：${sp.enemy}（❤${sp.hearts}個 / 誤答 -4❤）<br><span style="color:#86efac;">${ok ? '★ 撃破で ❤全回復！' : '★ 初撃破で 最大❤＋1 ＆ ぜんかいふく！'}</span>`;
+          const card = document.createElement('div');
+          card.className = 'special-card';
+          card.innerHTML = `
+            <div>
+              <div style="font-size:0.96rem; color:#fde047; font-weight:700;">${ok ? '👑 ' : '🔥 '}${sp.title}${isHard ? '【HARD】' : ''}</div>
+              <div style="font-size:0.76rem; color:#fca5a5; margin-top:3px;">
+                ${spRuleTxt}
+              </div>
+            </div>
+            <button type="button" class="fc-btn ${ok ? 'green' : 'gold'}" style="width:100%; padding:8px;" onclick="startSpecialOrFinal('${sp.id}')">
+              ${ok ? '★ クリアずみ（もういちど戦う）' : '⚔️ バトルかいし！'}
+            </button>
+          `;
+          grid.appendChild(card);
+        });
+
+        if (cSp >= 3) {
+          const fbOk = !!hero.cleared['final_boss'];
+          const fbPen = getWrongPenaltyForStage('final_boss', 0, isHard);
+          const fCard = document.createElement('div');
+          fCard.className = 'special-card final';
+          fCard.innerHTML = `
+            <div>
+              <div style="font-size:0.96rem; color:#fde047; font-weight:700;">👑 ラスボス：ちょうまおう・ククキング${isHard ? '【HARD】' : ''}</div>
+              <div style="font-size:0.75rem; color:#fce7f3; margin-top:3px;">❤ 50個 ／ 誤答 -${fbPen}❤ ／ 1〜9の段 ぜんぶシャッフル！</div>
+            </div>
+            <button type="button" class="fc-btn pink" style="width:100%; padding:8px; font-size:0.9rem;" onclick="startSpecialOrFinal('final_boss')">
+              ${fbOk ? '👑 もういちど お姫様を 助けにいく！' : '⚔️ ラスボス決戦（お姫様救出へ）！'}
+            </button>
+          `;
+          grid.appendChild(fCard);
+        } else {
+          const fbLock = document.createElement('div');
+          fbLock.className = 'special-card';
+          fbLock.style.opacity = '0.75';
+          fbLock.innerHTML = `
+            <div style="font-size:0.95rem; color:#fda4af; font-weight:700;">🔒 ラスボスステージ（あと ${3 - cSp} つ！）</div>
+            <div style="font-size:0.78rem; color:#cbd5e1;">スペシャルステージ①・②・③を すべてクリアすると お姫様が とらわれている ラスボス（❤50）があらわれる！</div>
+          `;
+          grid.appendChild(fbLock);
+        }
+      }
+    }
+
+    /* =====================================================================
+       7. バトルシステム（赤いハート❤制・誤答ダメージ・現在❤引き継ぎ）
+    ===================================================================== */
+    let btl = null;
+    let speedTimer = null;
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function createDanQuestions(dan, mode) {
+      const list = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(b => ({ a: dan, b }));
+      if (mode === 'up') return list;
+      if (mode === 'down') return list.slice().reverse();
+      return shuffleArray(list);
+    }
+
+    function startDanStage(dan, mode) {
+      if (mode === 'shuf' && (!hero.cleared[`d${dan}_up`] || !hero.cleared[`d${dan}_down`])) {
+        RetroAudio.damage();
+        return;
+      }
+      RetroAudio.blip();
+      syncHeroDerivedStats();
+      const qs = createDanQuestions(dan, mode);
+      const isBoss = mode === 'shuf';
+      const enemyMaxHearts = isBoss ? 20 : 9;
+      const stageId = `d${dan}_${mode}`;
+      const wrongPenalty = getWrongPenaltyForStage(stageId, dan, !!hero.hardMode);
+      const ruleTag = hero.hardMode ? `HARD：誤答 -${wrongPenalty}❤` : `誤答 -${wrongPenalty}❤`;
+
+      btl = {
+        id: stageId,
+        dan: dan,
+        isBoss: isBoss,
+        wrongPenalty: wrongPenalty,
+        label: `${dan}の段 ${mode === 'up' ? 'のぼり' : mode === 'down' ? 'くだり' : 'ボス'}（${ruleTag}）`,
+        enemyName: isBoss ? `${dan}の段の番人ドラゴン` : `${dan}の段スライム`,
+        spriteKind: isBoss ? 'boss' : 'slime',
+        spriteColor: isBoss ? '#f97316' : ['#38bdf8', '#4ade80', '#c084fc', '#fb7185'][dan % 4],
+        modeType: isBoss ? 'dan_boss' : 'questions',
+        enemyHearts: enemyMaxHearts,
+        enemyMaxHearts: enemyMaxHearts,
+        queue: qs,
+        curQ: null,
+        heroHearts: hero.curHearts,
+        heroMaxHearts: hero.maxHearts,
+        baseExp: isBoss ? 480 + dan * 95 : 170 + dan * 38,
+        earnedExp: 0,
+        input: '',
+        locked: false,
+        qStart: 0
+      };
+      beginBattleScreen();
+    }
+
+    function startSpecialOrFinal(id) {
+      RetroAudio.blip();
+      syncHeroDerivedStats();
+      const isHard = !!hero.hardMode;
+      if (id === 'final_boss') {
+        const fbPen = getWrongPenaltyForStage('final_boss', 0, isHard);
+        const ruleTag = isHard ? `HARD：誤答 -${fbPen}❤` : `誤答 -${fbPen}❤`;
+        btl = {
+          id: 'final_boss',
+          dan: 0,
+          isBoss: true,
+          wrongPenalty: fbPen,
+          label: `ラスボス決戦（${ruleTag}）`,
+          enemyName: 'ちょうまおう・ククキング',
+          spriteKind: 'maou',
+          spriteColor: '#7c3aed',
+          modeType: 'hp_boss',
+          enemyHearts: 50,
+          enemyMaxHearts: 50,
+          queue: [],
+          curQ: null,
+          heroHearts: hero.curHearts,
+          heroMaxHearts: hero.maxHearts,
+          baseExp: 18000,
+          earnedExp: 0,
+          input: '',
+          locked: false,
+          qStart: 0
+        };
+      } else {
+        const sp = SPECIAL_STAGES.find(x => x.id === id);
+        if (!sp) return;
+        const spPen = getWrongPenaltyForStage(sp.id, 0, isHard);
+        const ruleTag = isHard ? `HARD：誤答 -${spPen}❤` : `誤答 -${spPen}❤`;
+        btl = {
+          id: sp.id,
+          dan: 0,
+          isBoss: true,
+          wrongPenalty: spPen,
+          label: `${sp.title}（${ruleTag}）`,
+          enemyName: sp.enemy,
+          spriteKind: 'boss',
+          spriteColor: sp.color,
+          modeType: 'hp_boss',
+          enemyHearts: sp.hearts,
+          enemyMaxHearts: sp.hearts,
+          queue: [],
+          curQ: null,
+          heroHearts: hero.curHearts,
+          heroMaxHearts: hero.maxHearts,
+          baseExp: sp.exp,
+          earnedExp: 0,
+          input: '',
+          locked: false,
+          qStart: 0
+        };
+      }
+      beginBattleScreen();
+    }
+
+    function beginBattleScreen() {
+      switchScreen('battle');
+      document.getElementById('btl-stage-badge').textContent = btl.label;
+      document.getElementById('btl-enemy-name').textContent = btl.enemyName;
+      document.getElementById('btl-hero-name').textContent = `${hero.name}:`;
+      document.getElementById('btl-sprite-stage').innerHTML = pixelMonsterSvg(btl.spriteKind, btl.spriteColor);
+      refreshBattleHearts();
+      nextBattleQuestion();
+    }
+
+    function refreshBattleHearts(prevEnemyHearts = null, prevHeroHearts = null) {
+      document.getElementById('btl-enemy-heart-count').textContent = `❤ ${Math.max(0, btl.enemyHearts)} / ${btl.enemyMaxHearts}`;
+      const eGrid = document.getElementById('btl-enemy-hearts');
+      eGrid.className = 'heart-grid enemy-heart-grid';
+      if (btl.enemyMaxHearts >= 50) eGrid.classList.add('mega');
+      else if (btl.enemyMaxHearts >= 30) eGrid.classList.add('compact');
+      else if (btl.enemyMaxHearts >= 20) eGrid.classList.add('med');
+      eGrid.innerHTML = buildHeartsHtml(btl.enemyHearts, btl.enemyMaxHearts, prevEnemyHearts);
+
+      const hGrid = document.getElementById('btl-hero-hearts');
+      hGrid.innerHTML = buildHeartsHtml(btl.heroHearts, btl.heroMaxHearts, prevHeroHearts);
+
+      // 上部HUDの勇者❤表示もリアルタイムで即時同期
+      document.getElementById('hud-cur-hearts').textContent = Math.max(0, btl.heroHearts);
+      document.getElementById('hud-max-hearts').textContent = btl.heroMaxHearts;
+    }
+
+    function nextBattleQuestion() {
+      if (speedTimer) clearInterval(speedTimer);
+
+      if (btl.modeType === 'questions') {
+        if (btl.queue.length === 0 || btl.enemyHearts <= 0) {
+          onBattleWin();
+          return;
+        }
+        btl.curQ = btl.queue.shift();
+      } else if (btl.modeType === 'dan_boss') {
+        if (btl.enemyHearts <= 0) {
+          onBattleWin();
+          return;
+        }
+        if (btl.queue.length === 0) {
+          btl.queue = createDanQuestions(btl.dan, 'shuf');
+        }
+        btl.curQ = btl.queue.shift();
+      } else {
+        if (btl.enemyHearts <= 0) {
+          onBattleWin();
+          return;
+        }
+        btl.curQ = {
+          a: Math.floor(Math.random() * 9) + 1,
+          b: Math.floor(Math.random() * 9) + 1
+        };
+      }
+
+      btl.input = '';
+      btl.locked = false;
+      document.getElementById('btl-formula').textContent = `${btl.curQ.a} × ${btl.curQ.b} ＝`;
+      document.getElementById('btl-ans-slot').textContent = '？';
+      const msg = document.getElementById('btl-msg');
+      msg.classList.remove('err');
+      msg.textContent = 'すうじを おして こたえよう！（自動判定）';
+
+      btl.qStart = performance.now();
+      const fill = document.getElementById('speed-timer-fill');
+      const txt = document.getElementById('speed-timer-txt');
+      fill.style.width = '100%';
+      fill.style.background = 'var(--fc-green)';
+      txt.textContent = '5.0s';
+
+      speedTimer = setInterval(() => {
+        if (!btl || btl.locked) return;
+        const elapsed = (performance.now() - btl.qStart) / 1000;
+        const rem = Math.max(0, 5.0 - elapsed);
+        fill.style.width = `${(rem / 5.0) * 100}%`;
+        txt.textContent = rem > 0 ? `${rem.toFixed(1)}s` : '通常';
+        if (rem <= 0) fill.style.background = 'var(--fc-cyan)';
+      }, 60);
+    }
+
+    function gainExpAndLevel(amount) {
+      hero.exp += amount;
+      while (hero.exp >= neededExp(hero.lv)) {
+        hero.exp -= neededExp(hero.lv);
+        hero.lv++;
+      }
+      syncHeroDerivedStats();
+      updateHud();
+      TripleAutoSave.saveAll(hero);
+    }
+
+    function showBattleHint() {
+      if (!btl || btl.locked) return;
+      RetroAudio.blip();
+      const { a, b } = btl.curQ;
+      const msg = document.getElementById('btl-msg');
+      msg.classList.remove('err');
+      msg.textContent = b > 1
+        ? `💡 ヒント：${a} × ${b - 1} ＝ ${a * (b - 1)} に ${a} を たしてみよう！`
+        : `💡 ヒント：${a} に 1 を かけると そのまま ${a} だよ！`;
+    }
+
+    function pressDigit(num) {
+      if (!btl || btl.locked) return;
+      if (btl.input.length >= 2) return;
+      RetroAudio.blip();
+      btl.input += String(num);
+      document.getElementById('btl-ans-slot').textContent = btl.input;
+
+      const correctLen = String(btl.curQ.a * btl.curQ.b).length;
+      if (btl.input.length === correctLen) {
+        pressSubmit();
+      }
+    }
+
+    function pressBackspace() {
+      if (!btl || btl.locked) return;
+      RetroAudio.blip();
+      btl.input = btl.input.slice(0, -1);
+      document.getElementById('btl-ans-slot').textContent = btl.input || '？';
+    }
+
+    function pressSubmit() {
+      if (!btl || btl.locked || !btl.input) return;
+      btl.locked = true;
+      if (speedTimer) clearInterval(speedTimer);
+
+      const { a, b } = btl.curQ;
+      const correctVal = a * b;
+      const userVal = Number(btl.input);
+      const elapsedSec = (performance.now() - btl.qStart) / 1000;
+      const isFast = elapsedSec <= 5.0;
+      const msg = document.getElementById('btl-msg');
+
+      if (userVal === correctVal) {
+        const prevEnemyHearts = btl.enemyHearts;
+        const heartDmg = btl.isBoss
+          ? calcBossHeartDamage(hero.lv, isFast, btl.enemyMaxHearts)
+          : 1;
+        btl.enemyHearts = Math.max(0, btl.enemyHearts - heartDmg);
+
+        const qExp = Math.round((8 + hero.lv * 2 + (btl.dan || 5) * 2) * (isFast ? 1.25 : 1.0));
+        btl.earnedExp += qExp;
+
+        if (isFast) RetroAudio.fastSlash();
+        else RetroAudio.slash();
+
+        refreshBattleHearts(prevEnemyHearts, null);
+
+        const sp = document.getElementById('btl-sprite-stage');
+        sp.classList.remove('damaged');
+        void sp.offsetWidth;
+        sp.classList.add('damaged');
+
+        const pop = document.getElementById('pop-dmg');
+        pop.textContent = isFast ? `⚡-${heartDmg}❤!` : `-${heartDmg}❤`;
+        pop.classList.remove('show');
+        void pop.offsetWidth;
+        pop.classList.add('show');
+
+        msg.classList.remove('err');
+        msg.textContent = isFast
+          ? `⚡ はやわざ！ てきの ❤ を ${heartDmg}こ けずった！（撃破ボーナス +${qExp}EXP）`
+          : `⚔️ せいかい！ てきの ❤ を ${heartDmg}こ けずった！（撃破ボーナス +${qExp}EXP）`;
+
+        setTimeout(() => {
+          if (!btl) return;
+          if (btl.enemyHearts <= 0) {
+            onBattleWin();
+          } else {
+            nextBattleQuestion();
+          }
+        }, 560);
+      } else {
+        // 誤答ダメージ処理（2周目ハードモードは全モンスター一律 1ダメージ／最大❤2個）
+        RetroAudio.damage();
+        const prevHeroHearts = btl.heroHearts;
+        const actualLost = btl.wrongPenalty;
+        btl.heroHearts = Math.max(0, btl.heroHearts - actualLost);
+
+        // バトル中の現在❤も即時更新してオートセーブ（0になった場合は敗北処理へ）
+        if (btl.heroHearts > 0) {
+          hero.curHearts = btl.heroHearts;
+          TripleAutoSave.saveAll(hero);
+        }
+
+        // 誤答した瞬間に勇者の❤表示（および上部HUD）を即時減少・割れアニメーション描画
+        refreshBattleHearts(null, prevHeroHearts);
+
+        const panel = document.getElementById('battle-panel');
+        panel.classList.remove('shake');
+        void panel.offsetWidth;
+        panel.classList.add('shake');
+
+        msg.classList.add('err');
+        if (hero.hardMode && btl.heroHearts === 1) {
+          msg.textContent = `💥 まちがい！ せいかいは ${correctVal}！ ${hero.name}の ❤ が 1こ へった！ のこり ❤1 つぎまちがうと まけだ！`;
+        } else {
+          msg.textContent = `💥 まちがい！ せいかいは ${correctVal}！ ${hero.name}の ❤ が ${actualLost}こ へった！`;
+        }
+
+        if (btl.modeType === 'questions') {
+          btl.queue.push({ a, b });
+        }
+
+        setTimeout(() => {
+          if (!btl) return;
+          if (btl.heroHearts <= 0) {
+            onBattleLose();
+          } else {
+            nextBattleQuestion();
+          }
+        }, 1050);
+      }
+    }
+
+    function onBattleWin() {
+      if (speedTimer) clearInterval(speedTimer);
+      RetroAudio.victory();
+
+      const clearedId = btl.id;
+      const stageLabel = btl.label;
+      const totalExp = btl.earnedExp + btl.baseExp;
+      const remainingHearts = btl.heroHearts;
+      const isHeartBoostBoss = /^d[1-9]_shuf$/.test(clearedId) || clearedId === 'sp1' || clearedId === 'sp2' || clearedId === 'sp3';
+      const isFirstClear = !hero.cleared[clearedId];
+
+      const prevLv = hero.lv;
+      const prevAtk = hero.atk;
+      const prevDef = hero.def;
+      const prevMaxHearts = hero.maxHearts;
+
+      hero.cleared[clearedId] = true;
+      syncHeroDerivedStats();
+
+      // ボス（1〜9の段ボス・スペシャル①〜③・ラスボス）撃破時は最大❤＋1＆全回復！通常ステージは現在❤をそのまま引き継ぎ！
+      if (isHeartBoostBoss || clearedId === 'final_boss') {
+        hero.curHearts = hero.maxHearts;
+      } else {
+        hero.curHearts = Math.max(1, Math.min(hero.maxHearts, remainingHearts));
+      }
+
+      gainExpAndLevel(totalExp);
+
+      let heartStatusTxt = '';
+      if (hero.hardMode && isHeartBoostBoss) {
+        heartStatusTxt = `<div style="margin-top:7px; padding:6px 8px; background:rgba(5,46,22,0.85); border:1.5px solid #4ade80; border-radius:4px; color:#bbf7d0;">
+          💖 <strong>【2周目HARD】ボス撃破ボーナス！ ハートが ぜんかいふく した！</strong><br>
+          （最大❤は 2こ 固定 ／ のこり❤ <strong>${hero.curHearts}/${hero.maxHearts}</strong>）
+        </div>`;
+      } else if (isHeartBoostBoss && isFirstClear && hero.maxHearts > prevMaxHearts) {
+        heartStatusTxt = `<div style="margin-top:7px; padding:6px 8px; background:rgba(127,29,29,0.85); border:1.5px solid #f87171; border-radius:4px; color:#fecaca;">
+          ❤️ <strong>最大ハートが ＋1 アップ ＆ ぜんかいふく！</strong><br>
+          （最大❤ ${prevMaxHearts} → <strong>❤ ${hero.maxHearts}</strong> ／ のこり❤ <strong>${hero.curHearts}/${hero.maxHearts}</strong>）
+        </div>`;
+      } else if (isHeartBoostBoss) {
+        heartStatusTxt = `<div style="margin-top:7px; padding:6px 8px; background:rgba(5,46,22,0.85); border:1.5px solid #4ade80; border-radius:4px; color:#bbf7d0;">
+          💖 <strong>ボス撃破ボーナス！ ハートが ぜんかいふく した！</strong>（❤ ${hero.curHearts}/${hero.maxHearts}）
+        </div>`;
+      } else {
+        heartStatusTxt = `<div style="margin-top:6px; font-size:0.8rem; color:#fca5a5;">
+          のこりハート：<strong>❤ ${hero.curHearts} / ${hero.maxHearts}</strong>（そのまま つぎのステージへ ひきつぎ！）
+        </div>`;
+      }
+
+      const lvUpTxt = hero.lv > prevLv
+        ? `<div style="margin-top:7px; padding:6px 8px; background:rgba(66,32,6,0.85); border:1.5px solid #facc15; border-radius:4px; color:#fde047;">
+            ★ レベルアップ！（Lv.${prevLv} → <strong>Lv.${hero.lv}</strong>）<br>
+            <span style="font-size:0.78rem; color:#fef08a;">
+              こうげき：${prevAtk} → <strong>${hero.atk}</strong> ／ しゅび：${prevDef} → <strong>${hero.def}</strong>
+            </span>
+          </div>`
+        : '';
+
+      btl = null;
+
+      if (clearedId === 'final_boss') {
+        switchScreen('ending');
+        return;
+      }
+
+      document.getElementById('res-title').textContent = `★ ${stageLabel} クリア！ ★`;
+      document.getElementById('res-icon').textContent = '🏆';
+      document.getElementById('res-msg').innerHTML = `
+        モンスターを たおした！（じどうセーブ完了）<br>
+        かくとく経験値：✨ <strong style="color:#38bdf8; font-size:1.05rem;">+${totalExp.toLocaleString()} EXP</strong>${heartStatusTxt}${lvUpTxt}
+      `;
+      document.getElementById('modal-result').classList.add('active');
+    }
+
+    function onBattleLose() {
+      if (speedTimer) clearInterval(speedTimer);
+      const stageLabel = btl.label;
+      btl = null;
+      // 敗北時は最大ハートまで回復して再挑戦可能にする
+      syncHeroDerivedStats();
+      hero.curHearts = hero.maxHearts;
+      TripleAutoSave.saveAll(hero);
+      updateHud();
+
+      document.getElementById('res-title').textContent = `💦 ${stageLabel} はいぼく…`;
+      document.getElementById('res-icon').textContent = '💔';
+      document.getElementById('res-msg').innerHTML = `
+        ${hero.name}の ❤ が 0 に なってしまった！<br>
+        てきを たおせなかったので 経験値は もらえなかった…<br>
+        （ハートを ❤${hero.maxHearts} に かいふくした！ もういちど ちょうせんしよう！）
+      `;
+      document.getElementById('modal-result').classList.add('active');
+    }
+
+    function closeResultModal() {
+      RetroAudio.blip();
+      document.getElementById('modal-result').classList.remove('active');
+      switchScreen('map');
+    }
+
+    function fleeBattle() {
+      RetroAudio.blip();
+      if (speedTimer) clearInterval(speedTimer);
+      if (btl) {
+        // にげた場合も現在減っている❤は引き継ぐ
+        hero.curHearts = Math.max(1, Math.min(hero.maxHearts, btl.heroHearts));
+        TripleAutoSave.saveAll(hero);
+      }
+      btl = null;
+      switchScreen('map');
+    }
+
+    /* =====================================================================
+       8. ラスボス撃破後「お姫様救出演出」＆「THE END」
+    ===================================================================== */
+    function playPrincessRescueEnding() {
+      clearEndingTimers();
+      RetroAudio.rescueFanfare();
+
+      const actors = document.getElementById('rescue-actors');
+      const heartPop = document.getElementById('rescue-heart-pop');
+      const dialog = document.getElementById('rescue-dialog-box');
+      const theEnd = document.getElementById('the-end-text');
+
+      actors.classList.remove('united');
+      heartPop.classList.remove('show');
+      theEnd.classList.remove('visible');
+
+      document.getElementById('end-hero-sprite').innerHTML = pixelHeroSvg(84);
+      document.getElementById('end-princess-sprite').innerHTML = pixelPrincessSvg(84);
+
+      dialog.innerHTML = `ちょうまおう・ククキングを たおした！<br>おりの とびらが ひらき、とらわれていた お姫様が かけよってくる…`;
+
+      endingTimers.push(setTimeout(() => {
+        actors.classList.add('united');
+        heartPop.classList.add('show');
+        RetroAudio.levelUp();
+        dialog.innerHTML = `
+          <strong style="color:#f472b6;">👑 お姫様「ありがとう、<span style="color:#fde047;">${hero.name}</span>！<br>
+          かけ算の塔の 平和を とりもどしてくれたのね！」</strong>
+        `;
+      }, 1100));
+
+      endingTimers.push(setTimeout(() => {
+        const modeClearNote = hero.hardMode ? '🔥【2周目ハードモード】全31ステージ完全制覇！' : '全31ステージ完全制覇！';
+        dialog.innerHTML = `
+          <strong style="color:#f472b6;">👑 お姫様「ありがとう、<span style="color:#fde047;">${hero.name}</span>！ あなたこそ 真の九九マスターです！」</strong><br>
+          <span style="color:#bae6fd; font-size:0.82rem;">（最終記録：Lv.${hero.lv} ／ 最大ハート ❤${hero.maxHearts} ／ ${modeClearNote}）</span>
+        `;
+        theEnd.classList.add('visible');
+      }, 2600));
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (document.getElementById('modal-name').classList.contains('active')) return;
+      if (!document.getElementById('screen-battle').classList.contains('active')) return;
+      if (e.key >= '0' && e.key <= '9') pressDigit(Number(e.key));
+      else if (e.key === 'Backspace' || e.key === 'Delete') pressBackspace();
+      else if (e.key === 'Enter') pressSubmit();
+    });
+
+    /* =====================================================================
+       9. 📄 HTMLプレビュー・かきだし ＆ 🖥️ ライブプレビュー ＆ 🔗 セーブURL同期モーダル
+    ===================================================================== */
+    let cachedCleanHtml = '';
+
+    function buildCleanHtmlSource() {
+      const mRes = document.getElementById('modal-result');
+      const mName = document.getElementById('modal-name');
+      const mExp = document.getElementById('modal-export-preview');
+      const viewer = document.getElementById('html-source-viewer');
+      const lineNumEl = document.getElementById('code-line-numbers');
+      const urlViewer = document.getElementById('share-url-viewer');
+      const liveFrame = document.getElementById('live-preview-iframe');
+      const banner = document.getElementById('loilo-warning-banner');
+
+      const wasRes = mRes.classList.contains('active');
+      const wasName = mName.classList.contains('active');
+      const wasExp = mExp.classList.contains('active');
+      const wasBanner = banner.classList.contains('active');
+      const prevViewerVal = viewer.value;
+      const prevLineHtml = lineNumEl.innerHTML;
+      const prevUrlVal = urlViewer.value;
+      const prevSrcdoc = liveFrame.getAttribute('srcdoc');
+
+      mRes.classList.remove('active');
+      mName.classList.remove('active');
+      mExp.classList.remove('active');
+      banner.classList.remove('active');
+      viewer.value = '';
+      lineNumEl.innerHTML = '1';
+      urlViewer.value = '';
+      liveFrame.removeAttribute('srcdoc');
+
+      const source = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+      viewer.value = prevViewerVal;
+      lineNumEl.innerHTML = prevLineHtml;
+      urlViewer.value = prevUrlVal;
+      if (prevSrcdoc !== null) liveFrame.setAttribute('srcdoc', prevSrcdoc);
+      if (wasRes) mRes.classList.add('active');
+      if (wasName) mName.classList.add('active');
+      if (wasExp) mExp.classList.add('active');
+      if (wasBanner) banner.classList.add('active');
+      return source;
+    }
+
+    function openExportPreviewModal(tab = 'code') {
+      RetroAudio.blip();
+      TripleAutoSave.saveAll(hero);
+
+      // HTMLソースコード生成＆行番号・行数・文字数・KBサイズ付きライブプレビュー反映
+      cachedCleanHtml = buildCleanHtmlSource();
+      const lines = cachedCleanHtml.split('\n');
+      const charCount = cachedCleanHtml.length;
+      const byteLen = new TextEncoder().encode(cachedCleanHtml).length;
+      const kbStr = (byteLen / 1024).toFixed(1);
+
+      const viewer = document.getElementById('html-source-viewer');
+      viewer.value = cachedCleanHtml;
+      viewer.scrollTop = 0;
+
+      const lineNums = [];
+      for (let i = 1; i <= lines.length; i++) lineNums.push(i);
+      const lineNumEl = document.getElementById('code-line-numbers');
+      lineNumEl.textContent = lineNums.join('\n');
+      lineNumEl.scrollTop = 0;
+
+      document.getElementById('code-stats-lbl').textContent = `${lines.length.toLocaleString()} 行 / ${charCount.toLocaleString()} 文字 / ${kbStr} KB`;
+      document.getElementById('dl-byte-size').textContent = `${byteLen.toLocaleString()} バイト（${kbStr} KB）`;
+
+      // セーブデータ（JSONプレビュー）＆URLハッシュ情報反映
+      const url = TripleAutoSave.buildShareableUrl(hero);
+      document.getElementById('share-url-viewer').value = url;
+      const saveJsonPreview = JSON.stringify({
+        name: hero.name,
+        mode: hero.hardMode ? 'HARD(2周目)' : 'NORMAL(1周目)',
+        lv: hero.lv,
+        exp: hero.exp,
+        hearts: `${hero.curHearts}/${hero.maxHearts}`,
+        clearedCount: `${countTotal31Stages()}/31`
+      });
+      document.getElementById('save-summary-box').innerHTML = `
+        ・ゆうしゃ：<strong>${hero.name}</strong>${hero.hardMode ? ' <span class="hard-badge">🔥2周目HARD</span>' : ''}（Lv.<strong>${hero.lv}</strong> ／ ハート <strong>❤${hero.curHearts}/${hero.maxHearts}</strong>）<br>
+        ・クリア状況：<strong>${countTotal31Stages()} / 31ステージ</strong><br>
+        ・JSONデータ：<code style="color:#fde047;">${saveJsonPreview}</code>
+      `;
+
+      document.getElementById('export-toast').classList.remove('active');
+      document.getElementById('modal-export-preview').classList.add('active');
+      switchExportTab(tab);
+    }
+
+    function closeExportPreviewModal() {
+      RetroAudio.blip();
+      document.getElementById('modal-export-preview').classList.remove('active');
+    }
+
+    function switchExportTab(tab) {
+      ['code', 'live', 'url'].forEach(t => {
+        document.getElementById(`ex-tab-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`ex-pane-${t}`).style.display = (t === tab) ? 'flex' : 'none';
+      });
+      if (tab === 'live') {
+        const liveFrame = document.getElementById('live-preview-iframe');
+        liveFrame.srcdoc = cachedCleanHtml || buildCleanHtmlSource();
+      }
+      document.getElementById('export-toast').classList.remove('active');
+    }
+
+    function syncLineNumberScroll() {
+      const viewer = document.getElementById('html-source-viewer');
+      const lineNumEl = document.getElementById('code-line-numbers');
+      lineNumEl.scrollTop = viewer.scrollTop;
+    }
+
+    function showExportToast(msg) {
+      const toast = document.getElementById('export-toast');
+      toast.textContent = msg;
+      toast.classList.add('active');
+    }
+
+    function copyStandaloneHtml() {
+      RetroAudio.blip();
+      const viewer = document.getElementById('html-source-viewer');
+      viewer.focus();
+      viewer.select();
+      viewer.setSelectionRange(0, viewer.value.length);
+      try {
+        document.execCommand('copy');
+        showExportToast('📋 HTMLコードをコピーしました！Googleサイトの「埋め込みコード」にそのまま貼り付けできます。');
+      } catch (e) {
+        showExportToast('⚠️ テキスト欄を選択して Ctrl+C（または右クリック＞コピー）してください。');
+      }
+    }
+
+    function downloadStandaloneHtml() {
+      RetroAudio.levelUp();
+      const src = cachedCleanHtml || buildCleanHtmlSource();
+      const blob = new Blob([src], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'kuku_quest.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showExportToast('⬇️ kuku_quest.html のダウンロードを開始しました！');
+    }
+
+    function copyShareUrl() {
+      RetroAudio.levelUp();
+      const viewer = document.getElementById('share-url-viewer');
+      viewer.focus();
+      viewer.select();
+      viewer.setSelectionRange(0, viewer.value.length);
+      try {
+        document.execCommand('copy');
+        showExportToast('✅ セーブつきURLを コピーしました！ロイロノートや おきにいりに はってね！');
+      } catch (e) {
+        showExportToast('⚠️ うえの URLわくを おして コピーしてね！');
+      }
+    }
+
+    let resetConfirmPending = false;
+    function handleResetSaveData() {
+      const btn = document.getElementById('btn-reset-save');
+      if (!resetConfirmPending) {
+        resetConfirmPending = true;
+        btn.textContent = '⚠️ ほんとうに けす？（もう1かい押す）';
+        showExportToast('⚠️ ほんとうに きろくを けす場合は、もう1かい「ほんとうに けす？」を おしてね！');
+        setTimeout(() => {
+          resetConfirmPending = false;
+          btn.textContent = '🗑️ きろくリセット';
+        }, 4000);
+        return;
+      }
+      resetConfirmPending = false;
+      btn.textContent = '🗑️ きろくリセット';
+      RetroAudio.damage();
+      resetHeroState('ゆうしゃ');
+      hasRestoredSave = false;
+      TripleAutoSave.saveAll(hero);
+      try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+      updateHud();
+      refreshTitleSaveButtons();
+      document.getElementById('share-url-viewer').value = TripleAutoSave.buildShareableUrl(hero);
+      document.getElementById('save-summary-box').innerHTML = '・きろくを リセットしました（ゆうしゃ Lv.1 ／ ❤3/3 ／ 0/31クリア）';
+      showExportToast('🗑️ セーブデータを さいしょからに リセットしました！');
+    }
+
+    /* =====================================================================
+       10. 起動時初期化（3重オートセーブ復元 ＋ ロイロノートWebカード検知）
+    ===================================================================== */
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (detectRestrictedWebView()) {
+        document.getElementById('loilo-warning-banner').classList.add('active');
+      }
+
+      const loaded = await TripleAutoSave.loadInitial();
+      if (loaded.data) {
+        hero = loaded.data;
+        hasRestoredSave = true;
+      }
+
+      switchScreen('title');
+      if (loaded.source) {
+        const pill = document.getElementById('title-save-status');
+        pill.textContent = `✨ ${loaded.source}（${hero.name} Lv.${hero.lv} ／ ❤${hero.curHearts}/${hero.maxHearts} ／ ${countTotal31Stages()}/31クリア）`;
+      }
+    });
+  </script>
+</body>
+</html>
